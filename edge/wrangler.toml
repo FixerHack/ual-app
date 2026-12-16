@@ -10,7 +10,7 @@ workers_dev = true
 APPS_URL = "https://script.google.com/macros/s/AKfycbyPNnYqHOjSlnq82PPJPcC6GhDtfARhtM4bVhqOs3gdVP3QjRbci2IivXXooVaWCS0h/exec"
 ALLOWED_ORIGINS = "https://fixerhack.github.io,http://localhost:8766"
 
-# Власне сховище знімка: npx wrangler kv namespace create SNAP → id сюди
+# Власне сховище знімка (namespace «ualapp-snap»)
 [[kv_namespaces]]
 binding = "SNAP"
-id = "ВСТАВ_ID_KV"
+id = "e5f8728e9e334d56ae21e3e1474d034b"   # ualapp-snap (НЕ SNAP робочого ual-edge)
