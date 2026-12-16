@@ -28,13 +28,13 @@ function setupPush_() {
       + "Сповіщення отримують лише ті, хто в застосунку натиснув «Увімкнути сповіщення».").setWrap(true);
     sh.setColumnWidth(PU_HEAD.length + 2, 380);
   }
-  if (!settings_().hasOwnProperty(SET_REMIND_MIN)) setSetting_(SET_REMIND_MIN, 10);
+  if (!settings_().hasOwnProperty(SET_REMIND_MIN)) setSetting_(SET_REMIND_MIN, 3);
   if (!settings_().hasOwnProperty(SET_REMIND_WORDS)) setSetting_(SET_REMIND_WORDS, "лекці, лектор");
 }
 // Для знімка Worker'а: { min, words }
 function remindConf_() {
   const st = settings_(), n = Number(st[SET_REMIND_MIN]);
-  return { min: isNaN(n) ? 10 : Math.max(0, Math.min(120, Math.floor(n))), words: str_(st[SET_REMIND_WORDS] || "лекці").slice(0, 200) };
+  return { min: isNaN(n) ? 3 : Math.max(0, Math.min(120, Math.floor(n))), words: str_(st[SET_REMIND_WORDS] || "лекці").slice(0, 200) };
 }
 
 // «Кому» → "all" або [логіни]. Імена шукаємо в «Людях» (ім'я або логін), невідомі — у відповідь

@@ -54,8 +54,8 @@ const kyiv = W.reminders && (() => { const p = Object.fromEntries(new Intl.DateT
 const hhmm = (m) => String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 const snap = JSON.parse(JSON.stringify(fx.snap));
 snap.v = Date.now();
-snap.remind = { min: 10, words: "лекці, лектор" };
-snap.shared.schedule.days = { [kyiv.day]: { title: "", duty: [], items: [{ s: hhmm(kyiv.min + 5), t: "Лекція: як працює громада", loc: "Лекторій" }, { s: hhmm(kyiv.min + 5), t: "Обід" }, { s: hhmm(kyiv.min + 30), t: "Лекція пізніше" }] } };
+snap.remind = { min: 3, words: "лекці, лектор" };
+snap.shared.schedule.days = { [kyiv.day]: { title: "", duty: [], items: [{ s: hhmm(kyiv.min + 3), t: "Лекція: як працює громада", loc: "Лекторій" }, { s: hhmm(kyiv.min + 3), t: "Обід" }, { s: hhmm(kyiv.min + 30), t: "Лекція пізніше" }] } };
 ok((await post("/snapshot", snap, { Authorization: "Bearer " + fx.secret })).status === 200, "знімок прийнято");
 
 // --- підписка
@@ -103,9 +103,9 @@ for (const k of subKeys()) if (k.startsWith("sub:bulk")) kv.delete(k);
 // --- нагадування про лекції
 pushes = [];
 let done = await W.reminders(env);
-ok(done.length === 1 && pushes.length === 1, "нагадування: лише лекція, що почнеться в межах 10 хв (не обід, не пізніша)");
+ok(done.length === 1 && pushes.length === 1, "нагадування: лише лекція, що почнеться в межах 3 хв (не обід, не пізніша)");
 const rm = await decrypt(pushes[0].init.body, b1);
-ok(/За 5 хв: Лекція: як працює громада/.test(rm.title) && /Лекторій/.test(rm.body), "текст нагадування: за скільки хв, назва, місце");
+ok(/За 3 хв: Лекція: як працює громада/.test(rm.title) && /Лекторій/.test(rm.body), "текст нагадування: за скільки хв, назва, місце");
 pushes = [];
 done = await W.reminders(env);
 ok(done.length === 0 && pushes.length === 0, "те саме нагадування вдруге не йде");

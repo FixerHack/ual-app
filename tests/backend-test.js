@@ -318,7 +318,7 @@ ok(JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cell
 // --- Push.gs: розсилки
 const PS = ss.getSheetByName("Розсилки");
 ok(PS && nrow("Нагадування про лекції: за скільки хв (0 — вимкнено)") > 0, "setup: аркуш «Розсилки» й налаштування нагадувань");
-ok(snap2.remind && snap2.remind.min === 10 && /лекці/.test(snap2.remind.words), "у знімку — налаштування нагадувань");
+ok(snap2.remind && snap2.remind.min === 3 && /лекці/.test(snap2.remind.words), "у знімку — налаштування нагадувань");
 const nSent = sent.length;
 const putRow = (r, v) => v.forEach((x, j) => PS._set(r, j + 1, x));
 putRow(2, ["", "Мельник Аріна, Хтось Невідомий", "Загальна збірка", "Усі в лекторій", true, true, "", "", ""]);

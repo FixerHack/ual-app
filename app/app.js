@@ -1,4 +1,4 @@
-// Екрани застосунку. Маршрут — у хеші адреси: #login, #home, #s/<розділ>, #p/<сторінка>, #me.
+// Екрани застосунку. Маршрут — у хеші адреси: #login, #home, #p/<сторінка>, #me (#s/<розділ> → перша сторінка розділу).
 (() => {
 const $ = (id) => document.getElementById(id);
 const view = $("view");
@@ -36,8 +36,18 @@ const NOW_MODULES = { 8: [1, "Становлення", "m1"], 9: [1, "Стано
 const initials = (n) => String(n || "").split(" ").slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
 const firstName = (n) => String(n || "").split(" ")[1] || n || "";
 
-function header(section) {
+function header(section, page) {
   const me = App.me;
+  // Підменю розділу — пігулки під шапкою, як на сайті (лише якщо в розділі кілька сторінок)
+  const sub = $("sub"), list = page ? shown(page.sec) : [];
+  if (list.length > 1) {
+    sub.hidden = false;
+    sub.innerHTML = `<div class="wrap">${list.map(([slug, t, ext]) => ext
+      ? `<a href="${esc(extUrl(slug))}" target="_blank" rel="noopener">${esc(t)} ↗</a>`
+      : `<a href="#p/${encodeURIComponent(slug)}"${slug === page.slug ? ' class="active" aria-current="page"' : ""}>${esc(t)}</a>`).join("")}</div>`;
+    const row = sub.firstElementChild, act = row.querySelector("a.active");
+    if (act) row.scrollLeft = act.offsetLeft - (row.clientWidth - act.offsetWidth) / 2;
+  } else { sub.hidden = true; sub.innerHTML = ""; }
   $("hdr").innerHTML = `<div class="wrap">
     <a class="brand" href="#home"><span class="brand-logo">A</span><span class="brand-ual">УАЛ</span>${section ? `<span class="brand-sep">|</span><span class="brand-section">${esc(section)}</span>` : ""}</a>
     ${me && App.token ? `<a class="who-btn" href="#me" aria-label="Мій профіль"><span class="ava">${esc(initials(me.name))}</span><span>${esc(firstName(me.name))}</span></a>` : ""}
@@ -49,7 +59,7 @@ function route() {
   if (!App.token) return showLogin();
   const h = location.hash.slice(1);
   scrollTo(0, 0);
-  if (h.startsWith("s/")) return showSection(h.slice(2));
+  if (h.startsWith("s/")) { const s = SECTIONS.find((x) => x.id === h.slice(2)); location.replace("#" + (s ? "p/" + shown(s)[0][0] : "home")); return; }
   if (!h.startsWith("p/") && location.search) history.replaceState(null, "", location.pathname + location.hash);
   if (h.startsWith("p/")) { const [slug, q] = decodeURIComponent(h.slice(2)).split("?"); return showPage(slug, q || ""); }
   SiteRun.stop();
@@ -127,7 +137,7 @@ function showLogin(error, typed) {
 }
 
 // --- Головна: привітання, посади, плитки розділів по 2 в ряд ---
-const tile = (s) => `<a class="cat" href="${shown(s).length > 1 ? "#s/" + s.id : "#p/" + s.pages[0][0]}" style="--acc:${s.acc}">
+const tile = (s) => `<a class="cat" href="#p/${shown(s)[0][0]}" style="--acc:${s.acc}">
     <span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t).replace("Самоврядування", "Само\u00ADврядування").replace("Партнерства", "Партнер\u00ADства")}</h3><p>${esc(s.d)}</p></a>`;
 
 async function showHome() {
@@ -226,19 +236,6 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("mess
 });
 
 // --- Розділ: список сторінок ---
-function showSection(id) {
-  const s = SECTIONS.find((x) => x.id === id);
-  if (!s) { location.hash = "#home"; return; }
-  document.title = "УАЛ · " + s.t;
-  header(s.t);
-  view.innerHTML = `<section class="home-hero sec-hero" style="--acc:${s.acc}">
-      <span class="cat-ico big" aria-hidden="true">${s.ico}</span>
-      <h1>${esc(s.t)}</h1><p class="lead">${esc(s.d)}</p></section>
-    <section><div class="pages">${shown(s).map(([slug, t, ext]) => !ext
-      ? `<a class="page-row" href="#p/${encodeURIComponent(slug)}" style="--acc:${s.acc}"><b>${esc(t)}</b><span aria-hidden="true">→</span></a>`
-      : `<a class="page-row ext" href="${esc(extUrl(slug))}" target="_blank" rel="noopener" style="--acc:${s.acc}"><b>${esc(t)}</b><small>на сайті ↗</small></a>`).join("")}</div></section>`;
-}
-
 // --- Сторінка сайту: <main> і скрипти сторінки беремо з робочого сайту (лише читання), дані дає UAL (site-run.js).
 // Посилання між сторінками — всередині застосунку; ?параметри сторінки (knyha?id=…) кладемо в адресу застосунку.
 const pageCache = {};
@@ -248,7 +245,7 @@ async function showPage(slug, query) {
   if (!p.inApp) { window.open(extUrl(slug), "_blank", "noopener"); location.replace("#home"); return; }
   const want = location.hash;
   document.title = "УАЛ · " + p.t;
-  header(p.sec.t);
+  header(p.sec.t, p);
   view.innerHTML = `<p class="muted loading">Завантажуємо…</p>`;
   let html = pageCache[slug];
   if (!html) {
@@ -271,7 +268,7 @@ async function showPage(slug, query) {
   fixLinks(main);
   fixImgs(main);
   view.innerHTML = `<div class="site-page">${main.innerHTML}</div>
-    <p class="sk-more"><a href="${shown(p.sec).length > 1 ? "#s/" + p.sec.id : "#home"}">← ${esc(shown(p.sec).length > 1 ? p.sec.t : "Головна")}</a></p>`;
+    <p class="sk-more"><a href="#home">← Головна</a></p>`;
   UAL.reset();
   await SiteRun.run(doc, siteUrl(slug));
   App.refresh().then((r) => UAL.fed(r && r.data ? r.data : App.cachedData()));
