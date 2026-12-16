@@ -156,3 +156,4 @@ a.cat:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(
 a.brand, a.who-btn { text-decoration: none; color: inherit; }
 .sec-hero h1 { font-size: clamp(1.5rem, 7.5vw, 2.6rem); hyphens: auto; }
 .brand-section { overflow: hidden; text-overflow: ellipsis; }
+.cat.off, .page-row.off { opacity: .55; }

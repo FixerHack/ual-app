@@ -24,6 +24,10 @@ const SECTIONS = [
 const PAGES = {};
 SECTIONS.forEach((s) => s.pages.forEach(([slug, t, inApp]) => { PAGES[slug] = { slug, t, inApp: !!inApp, sec: s }; }));
 const inApp = (s) => s.pages.some((p) => p[2]);
+// Сторінки сайту, які без входу на САЙТІ показують «Такої сторінки немає» (вхід у застосунку сайт не бачить) —
+// посилання на них не даємо, лише «скоро»: вони з'являться в застосунку на етапі 3
+const SITE_LOGIN = ["rozklad", "uchasnyky", "dni-narodzhennia"];
+const soonOnly = (s) => s.pages.every(([slug]) => SITE_LOGIN.includes(slug));
 const siteUrl = (slug) => new URL(slug, SITE).href;
 
 // «Зараз триває» — модуль року за місяцем (як на головній сайту)
@@ -92,9 +96,12 @@ function showLogin(error, typed) {
 }
 
 // --- Головна: привітання, посади, плитки розділів по 2 в ряд ---
-const tile = (s) => `<a class="cat" href="${s.pages.length > 1 ? "#s/" + s.id : "#p/" + s.pages[0][0]}" style="--acc:${s.acc}">
-    <span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p>
+const tile = (s) => {
+  const body = `<span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p>`;
+  if (soonOnly(s)) return `<div class="cat off" style="--acc:${s.acc}">${body}<span class="soon">скоро</span></div>`;
+  return `<a class="cat" href="${s.pages.length > 1 ? "#s/" + s.id : "#p/" + s.pages[0][0]}" style="--acc:${s.acc}">${body}
     ${inApp(s) ? "" : `<span class="soon">на сайті</span>`}</a>`;
+};
 
 async function showHome() {
   document.title = "УАЛ · ТЕСТ";
@@ -127,7 +134,9 @@ function showSection(id) {
   view.innerHTML = `<section class="home-hero sec-hero" style="--acc:${s.acc}">
       <span class="cat-ico big" aria-hidden="true">${s.ico}</span>
       <h1>${esc(s.t)}</h1><p class="lead">${esc(s.d)}</p></section>
-    <section><div class="pages">${s.pages.map(([slug, t, inA]) => inA
+    <section><div class="pages">${s.pages.map(([slug, t, inA]) => SITE_LOGIN.includes(slug)
+      ? `<div class="page-row off" style="--acc:${s.acc}"><b>${esc(t)}</b><small>скоро</small></div>`
+      : inA
       ? `<a class="page-row" href="#p/${encodeURIComponent(slug)}" style="--acc:${s.acc}"><b>${esc(t)}</b><span aria-hidden="true">→</span></a>`
       : `<a class="page-row ext" href="${esc(siteUrl(slug))}" target="_blank" rel="noopener" style="--acc:${s.acc}"><b>${esc(t)}</b><small>на сайті ↗</small></a>`).join("")}</div>
     <p class="note">Сторінки «на сайті» поки відкриваються на основному сайті — їх перенесемо в застосунок наступним етапом.</p></section>`;
@@ -137,7 +146,7 @@ function showSection(id) {
 const pageCache = {};
 async function showPage(slug) {
   const p = PAGES[slug];
-  if (!p) { location.hash = "#home"; return; }
+  if (!p || SITE_LOGIN.includes(slug)) { location.hash = "#home"; return; }
   if (!p.inApp) { window.open(siteUrl(slug), "_blank", "noopener"); history.back(); return; }
   document.title = "УАЛ · " + p.t;
   header(p.sec.t);
