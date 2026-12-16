@@ -15,7 +15,8 @@ const RangeProto = Object.getPrototypeOf(ss.sheets[0].getRange(1, 1));
 ["merge", "setBackground", "setFontColor", "setFontSize", "setNote"].forEach((m) => { RangeProto[m] = function () { return this; }; });
 const c = M.load(fs.readFileSync(path.join(__dirname, "../backend/Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Live.gs"), "utf8")
   + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Records.gs"), "utf8")
-  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Push.gs"), "utf8"));
+  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Push.gs"), "utf8")
+  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Mirror.gs"), "utf8"));
 const out = (o) => JSON.parse(o.t);
 const post = (d) => out(c.doPost({ postData: { contents: JSON.stringify(Object.assign({ device: "dev1", ua: "Mac · Chrome" }, d)) } }));
 const get = (p) => out(c.doGet({ parameter: p }));
@@ -301,6 +302,18 @@ c.edgePush_(true);
 const snap2 = JSON.parse(sent[sent.length - 1].o.payload);
 ok(snap2.shared.schedule.ok && snap2.people["arina.m"].x.f4.mine.length === 3, "знімок для Worker'а: спільні розділи + особисті");
 fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap: snap2, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
+
+// --- Mirror.gs: копія сайту й бібліотеки в таблиці застосунку
+fresh(); drop(); c.mirrorRefresh(); fresh(); drop();
+const mR = ss.getSheetByName("Сайт · Розклад"), mJ = ss.getSheetByName("Бібліотека · Журнал");
+ok(mR && mJ && ss.getSheetByName("Сайт · Каденція I") && !ss.getSheetByName("Сайт · Запити"), "копії всіх аркушів сайту й бібліотеки в таблиці застосунку (F4 — ні)");
+ok(JSON.stringify(mR.getRange(1, 1, 6, 13).getValues()) === JSON.stringify(LS.getSheetByName("Розклад").getRange(1, 1, 6, 13).getValues()) && mJ._get(2, 2) === "b1", "копія — рядок у рядок");
+ok(/^✅/.test(ns._get(nrow("Копія сайту й бібліотеки: стан"), 2)) && triggers.some((t) => t.fn === "mirrorRefresh"), "стан копії в «Налаштуваннях»; тригер кожні 30 хв");
+mR._set(4, 5, "Лекція з копії"); fresh(); drop();
+ok(Object.values(c.lvShared_().schedule.days).some((d) => d.items.some((i) => i.t === "Лекція з копії")), "застосунок читає копію, а не робочу таблицю");
+fresh(); drop(); c.mirrorRefresh(); fresh(); drop();
+ok(mR._get(4, 5) === "Сніданок", "оновлення копії перезаписує правки в ній");
+ok(JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells]))) === before, "робочі таблиці після копіювання НЕ змінилися");
 
 // --- Push.gs: розсилки
 const PS = ss.getSheetByName("Розсилки");

@@ -40,7 +40,8 @@ function lvIds_() {
 }
 const lvOn_ = () => !!lvIds_().site;
 
-// ЄДИНИЙ доступ до робочих таблиць: значення рядків 2…(або firstRow…) аркуша. Лише getValues.
+// ЄДИНИЙ доступ до даних сайту: значення рядків 2…(або firstRow…) аркуша. Лише getValues.
+// Читає копію в таблиці застосунку («Сайт · …», Mirror.gs), а поки її немає — робочу таблицю.
 // Дати повертаються як { t: мс } (так їх можна покласти в кеш), читай через lvDate_.
 function lvRows_(key, sheetName, cols, firstRow) {
   const id = lvIds_()[key];
@@ -50,8 +51,9 @@ function lvRows_(key, sheetName, cols, firstRow) {
   try { const hit = cache_().get(ck); if (hit) return (memo_[ck] = JSON.parse(hit)); } catch (e) {}
   let rows = [];
   try {
-    const ss = memo_["lvss:" + key] || (memo_["lvss:" + key] = SpreadsheetApp.openById(id));
-    const sh = ss.getSheetByName(sheetName), r0 = firstRow || 2;
+    // спершу — копія в таблиці застосунку (Mirror.gs), якщо її вже зроблено; інакше — робоча таблиця напряму
+    const mirror = typeof mirrorSheet_ === "function" ? mirrorSheet_(key, sheetName) : null;
+    const sh = mirror || (memo_["lvss:" + key] || (memo_["lvss:" + key] = SpreadsheetApp.openById(id))).getSheetByName(sheetName), r0 = firstRow || 2;
     if (sh && sh.getLastRow() >= r0) rows = sh.getRange(r0, 1, sh.getLastRow() - r0 + 1, cols).getValues()
       .map((r) => r.map((v) => (v instanceof Date ? { t: v.getTime() } : v)));
   } catch (err) {

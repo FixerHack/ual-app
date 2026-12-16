@@ -180,6 +180,7 @@ function setup() {
   Object.keys(LV_SET).forEach((k) => { if (!settings_().hasOwnProperty(LV_SET[k])) setSetting_(LV_SET[k], ""); });   // Live.gs
   setupRecords_();                                                                                                      // Records.gs
   setupPush_();                                                                                                         // Push.gs
+  setupMirror_();                                                                                                       // Mirror.gs
   const cadRow = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 1).getValues().findIndex((r) => str_(r[0]) === SET_CAD) + 2;
   s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([CAD_AUTO].concat(CADS), true).setHelpText("авто — за датами старту нижче; I / II / III — вручну").build());
   s.setColumnWidth(1, 260); s.setColumnWidth(2, 420);
@@ -190,6 +191,7 @@ function setup() {
   if (have.indexOf("onAppEdit") < 0) ScriptApp.newTrigger("onAppEdit").forSpreadsheet(ss.getId()).onEdit().create();
   if (have.indexOf("onEdgeTick") < 0) ScriptApp.newTrigger("onEdgeTick").timeBased().everyMinutes(1).create();
   ensurePeople_();
+  if (lvOn_()) mirrorRefresh();                                                                                         // перша копія сайту
 }
 
 // Випадний список імен з «Люди» — щоб у складі не було описок
