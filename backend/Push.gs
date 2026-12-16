@@ -67,21 +67,27 @@ function pushRow_(row) {
   const urgent = v[PU_URGENT - 1] === true;
   const msg = { title: (urgent ? "🚨 " : "") + title, body: str_(v[PU_BODY - 1]), urgent, id, url: "./#home", tag: urgent ? "zbirka-" + id : "msg-" + id };
   state("⏳ Надсилаємо…");
-  let from = 0, sent = 0, total = 0, failed = 0, guard = 0;
-  try {
-    do {
-      const r = UrlFetchApp.fetch(conf.url + "/push/send", { method: "post", contentType: "application/json", muteHttpExceptions: true,
-        headers: { Authorization: "Bearer " + conf.key }, payload: JSON.stringify({ to: tg.to, msg, from }) });
-      if (r.getResponseCode() !== 200) throw new Error("сервер: " + r.getResponseCode());
-      const j = JSON.parse(r.getContentText());
-      sent += j.sent; failed += j.failed; total = j.total; from = j.next;
-    } while (from !== null && ++guard < 50);
-  } catch (err) {
-    return state("❌ " + stamp_(new Date()) + " · " + err.message);
-  }
+  let sent, total, failed;
+  try { ({ sent, total, failed } = pushSend_(tg.to, msg, conf)); }
+  catch (err) { return state("❌ " + stamp_(new Date()) + " · " + err.message); }
   state("✅ " + stamp_(new Date()) + " · дійшло на " + sent + " з " + total + " пристроїв" + (failed ? " · не вдалося " + failed : "")
     + (tg.unknown.length ? " · не знайдено: " + tg.unknown.join(", ") : "") + (total ? "" : " (ще ніхто не ввімкнув сповіщення)"));
   log_(urgent ? "Загальна збірка" : "Розсилка", "", "", "", title + " · " + sent + "/" + total);
+}
+
+// Надіслати повідомлення через Worker: to — "all" або [логіни]. Кидає помилку, якщо сервер не відповів
+function pushSend_(to, msg, conf) {
+  conf = conf || edgeConf_();
+  if (!conf) throw new Error("швидкий сервер не налаштовано");
+  let from = 0, sent = 0, total = 0, failed = 0, guard = 0;
+  do {
+    const r = UrlFetchApp.fetch(conf.url + "/push/send", { method: "post", contentType: "application/json", muteHttpExceptions: true,
+      headers: { Authorization: "Bearer " + conf.key }, payload: JSON.stringify({ to, msg, from }) });
+    if (r.getResponseCode() !== 200) throw new Error("сервер: " + r.getResponseCode());
+    const j = JSON.parse(r.getContentText());
+    sent += j.sent; failed += j.failed; total = j.total; from = j.next;
+  } while (from !== null && ++guard < 50);
+  return { sent, total, failed };
 }
 
 // «Я йду» на загальну збірку: ім'я в останню колонку рядка

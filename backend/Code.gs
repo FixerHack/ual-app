@@ -490,6 +490,8 @@ function doPost(e) {
   }
   if (d.action === "view") return json_({ ok: true });
   if (d.action === "ack") { const rec = who_(d.token); return json_(rec ? pushAck_(rec, d) : { ok: false, auth: false, error: "Спершу увійди" }); }
+  const pn = panelPost_(d, dev);                       // панель менторів і адмінів (Panel.gs)
+  if (pn) return json_(pn);
   // Запис F4 і книжок — лише в тестові таблиці (Records.gs). У робочі таблиці — ніколи.
   const tw = twPost_(d, dev);
   if (tw) return json_(tw);

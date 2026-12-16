@@ -136,7 +136,7 @@ const App = (() => {
 // ---------------------------------------------------------------------------
 const Demo = (() => {
   const K = "ualapp-demo";
-  const ME = { name: "Тестер Демо", role: "Голова депу", kind: "Студент", admin: false, cad: "I", pos: ["Департамент освіти · Голова депу", "Купка 2 · Учасник"] };
+  const ME = { name: "Тестер Демо", role: "Голова депу", kind: "Ментор", admin: true, cad: "I", pos: ["Департамент освіти · Голова депу", "Купка 2 · Учасник"] };
   const db = () => { try { return JSON.parse(localStorage.getItem(K)) || { sessions: {} }; } catch (e) { return { sessions: {} }; } };
   const save = (d) => localStorage.setItem(K, JSON.stringify(d));
   const sess = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -149,7 +149,42 @@ const Demo = (() => {
       return wait(Object.assign({ ok: true, token: t, login: "demo" }, ME));
     }
     if (b.action === "logout") { delete d.sessions[b.token]; save(d); return wait({ ok: true }); }
+    if (/^(panel|pSend|pF4|pPerson)$/.test(b.action)) return wait(panel(d, b));
     return wait({ ok: false, error: "Невідома дія" });
+  }
+  // Демо-панель: вигадані заявки, люди й розсилки
+  const day = (n) => { const t = new Date(Date.now() + n * 864e5); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+  function panel(d, b) {
+    if (!d.sessions[b.token]) return { ok: false, auth: false, error: "Спершу увійди" };
+    const P = d.panel = d.panel || {
+      f4: [{ id: "t-1", name: "Коваль Марта", date: day(3), reason: "Сім'я · день народження бабусі", status: "На розгляді" },
+        { id: "t-2", name: "Бондар Остап", date: day(5), reason: "Здоров'я · лікар", status: "На розгляді" },
+        { id: "t-3", name: "Мельник Аріна", date: day(2), reason: "Справи", status: "Дозволено", comment: "" }],
+      people: [["Бондар Остап", "Студент"], ["Коваль Марта", "Студент"], ["Мельник Аріна", "Студент"], ["Ментор Олена", "Ментор"], ["Тестер Демо", "Ментор", 1], ["Шевчук Ігор", "Пішов(ла) з УАЛ"]]
+        .map(([name, role, admin], i) => ({ login: "u" + i, name, role, admin: !!admin, ok: i !== 5, f4ban: false, f4until: "", devs: i % 3 })),
+      sends: [{ at: "16.12.2026 09:00", to: "Усім", title: "Лекція перенесена на 15:00", body: "", urgent: false, state: "✅ дійшло на 14 з 15 пристроїв", ack: [] }],
+    };
+    let extra = {};
+    if (b.action === "pF4") {
+      const r = P.f4.find((x) => x.id === b.id);
+      if (b.status === "no" && String(b.comment || "").trim().length < 3) return { ok: false, error: "Напиши причину відмови — студент її побачить" };
+      r.status = b.status === "yes" ? "Дозволено" : "Відмовлено"; r.comment = b.comment || "";
+    }
+    if (b.action === "pSend") {
+      if (String(b.title || "").trim().length < 2) return { ok: false, error: "Напиши заголовок" };
+      P.sends.unshift({ at: new Date().toLocaleString("uk-UA"), to: b.to && b.to.length ? P.people.filter((x) => b.to.indexOf(x.login) >= 0).map((x) => x.name).join(", ") : "Усім",
+        title: b.title, body: b.body, urgent: !!b.urgent, state: "✅ дійшло на 12 з 15 пристроїв", ack: b.urgent ? ["Коваль Марта"] : [] });
+    }
+    if (b.action === "pPerson") {
+      const x = P.people.find((y) => y.login === b.login);
+      if (b.op === "f4ban") { x.f4ban = !!b.value; x.f4until = b.value && b.days ? day(b.days) : ""; }
+      if (b.op === "role") x.role = b.value;
+      if (b.op === "access") x.ok = !!b.value;
+      if (b.op === "pass") extra = { password: "ruvo-keda-4821", login: x.login, name: x.name };
+    }
+    save(d);
+    return Object.assign({ ok: true, admin: true, me: ME.name, roles: ["Студент", "Ментор", "Керівник осередку", "Пішов(ла) з УАЛ"],
+      f4: P.f4.filter((x) => x.status !== "Відмовлено" || x.id === b.id), people: P.people, sends: P.sends }, extra);
   }
   function all(t) {
     if (!db().sessions[t]) return { ok: true, who: "none" };

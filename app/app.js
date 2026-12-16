@@ -64,6 +64,7 @@ function route() {
   if (h.startsWith("p/")) { const [slug, q] = decodeURIComponent(h.slice(2)).split("?"); return showPage(slug, q || ""); }
   SiteRun.stop();
   if (h === "me") return showMe();
+  if (h === "panel" || h.startsWith("panel/")) return showPanel(h.split("/")[1]);
   if (h.startsWith("zbirka/")) { const [id, go] = h.slice(7).split("/"); showHome(); return urgent({ id: decodeURIComponent(id), go: go === "go" }); }
   return showHome();
 }
@@ -153,12 +154,16 @@ async function showHome() {
       </section>
       ${(me.pos || []).length ? `<section><div class="section-title"><span class="num">01</span><h2>Де ти зараз</h2></div>
         <ul class="pos" aria-label="Твої посади">${me.pos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></section>` : ""}
+      ${isStaff(me) ? `<a class="card panel-card" href="#panel"><span class="cat-ico" aria-hidden="true">🛠️</span>
+        <div><b>Панель ${me.admin ? "адміна" : "ментора"}</b><small>Заявки F4 · оголошення і збірка · люди</small></div>
+        <span class="pn-badge" id="pn-badge"${PD && pending(PD) ? "" : " hidden"}>${PD ? pending(PD) : ""}</span><span class="pn-go" aria-hidden="true">→</span></a>` : ""}
       <div id="push-card"></div>
       <section><div class="section-title"><span class="num">${(me.pos || []).length ? "02" : "01"}</span><h2>Розділи</h2></div>
         <div class="cats">${SECTIONS.map(tile).join("")}</div></section>`;
   };
   draw();
   pushCard();
+  if (isStaff(App.me) && !PD) panelLoad().then(() => { const b = $("pn-badge"); if (b && PD) { b.textContent = pending(PD); b.hidden = !pending(PD); } });
   const r = await App.refresh();
   if (r.who === "none") { location.hash = "#login"; return showLogin("Сесія завершилась — увійди знову"); }
   if (location.hash.slice(1) === "home" || !location.hash) { draw(r); pushCard(); }
@@ -309,6 +314,7 @@ function showMe() {
       <div class="me-top"><span class="ava">${esc(initials(me.name))}</span><div><b>${esc(me.name || "")}</b>
         <small>логін ${esc(me.login || "")}${me.cad ? " · каденція " + esc(me.cad) : ""}${me.admin ? " · адмін" : ""}</small></div></div>
       ${(me.pos || []).length ? `<ul class="pos">${me.pos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="pos-empty">У поточній каденції посад немає.</p>`}
+      ${isStaff(me) ? `<div class="out-row"><small>🛠️ Панель ${me.admin ? "адміна" : "ментора"}</small><a class="btn ghost" href="#panel">Відкрити</a></div>` : ""}
       <div class="out-row"><small>🔔 Сповіщення на цьому пристрої: <b id="pst">…</b></small><button class="btn ghost" type="button" id="ptog" hidden></button></div>
       <div class="out-row"><small>Цей пристрій: ${esc(App.device.slice(0, 6))}…</small><button class="btn ghost" type="button" id="out">Вийти</button></div>
     </section>`;
@@ -322,6 +328,184 @@ function showMe() {
     }
   })();
   $("out").addEventListener("click", async (e) => { busy(e.target, true, "Виходимо…"); await App.logout(); location.hash = "#login"; route(); });
+}
+
+// ===========================================================================
+// Панель менторів і адмінів: заявки F4, оголошення / загальна збірка, люди (backend/Panel.gs)
+// ===========================================================================
+const STAFF = ["Ментор", "Керівник осередку"];
+const isStaff = (me) => !!me && (me.admin || STAFF.indexOf(me.kind) >= 0);
+const PN_TABS = [["f4", "Заявки F4"], ["send", "Оголошення"], ["people", "Люди"]];
+let PD = null;                                         // останні дані панелі
+const pn = { tab: "f4", open: "", q: "", filter: "all", to: [], pickTo: false, pass: null, form: {} };
+const pending = (d) => d.f4.filter((x) => x.status === "На розгляді").length;
+const dayText = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12).toLocaleDateString("uk-UA", { weekday: "short", day: "numeric", month: "long" }); };
+const dayRel = (k) => { const t = new Date(); t.setHours(12, 0, 0, 0); const [y, m, d] = k.split("-").map(Number); const n = Math.round((new Date(y, m - 1, d, 12) - t) / 864e5); return n === 0 ? "сьогодні" : n === 1 ? "завтра" : n > 1 ? "через " + n + " дн." : ""; };
+
+async function panelLoad() {
+  const r = await App.post({ action: "panel", token: App.token });
+  if (r.ok) PD = r;
+  return r;
+}
+function toast(msg, bad) {
+  let t = $("toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.className = "toast" + (bad ? " bad" : ""); t.textContent = msg; t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(() => { t.hidden = true; }, bad ? 5000 : 2600);
+}
+async function pnAct(body, btn, okMsg) {
+  if (btn) busy(btn, true, "…");
+  const r = await App.post(Object.assign({ token: App.token }, body));
+  if (btn && btn.isConnected) busy(btn, false);
+  if (r.auth === false) { location.hash = "#login"; return null; }
+  if (!r.ok) { toast(r.error || "Не вдалося", true); return null; }
+  PD = r;
+  if (okMsg) toast(okMsg);
+  return r;
+}
+
+async function showPanel(tab) {
+  const me = App.me;
+  if (!isStaff(me)) { location.replace("#home"); return; }
+  pn.tab = PN_TABS.some((t) => t[0] === tab) ? tab : "f4";
+  document.title = "УАЛ · Панель";
+  header("Панель");
+  const sub = $("sub");
+  sub.hidden = false;
+  sub.innerHTML = `<div class="wrap">${PN_TABS.map(([id, t]) => `<a href="#panel/${id}"${id === pn.tab ? ' class="active" aria-current="page"' : ""}>${t}${id === "f4" && PD && pending(PD) ? ` <span class="pill-n">${pending(PD)}</span>` : ""}</a>`).join("")}</div>`;
+  view.innerHTML = `<section class="home-hero pn-hero"><span class="eyebrow">Панель ${me.admin ? "адміна" : "ментора"}</span>
+      <h1>${PN_TABS.find((t) => t[0] === pn.tab)[1]}</h1></section><div id="pn">${PD ? "" : `<p class="note">Завантажуємо…</p>`}</div>`;
+  if (PD) drawPanel();
+  const r = await panelLoad();
+  if (!location.hash.startsWith("#panel")) return;
+  if (r.auth === false) { location.hash = "#login"; return; }
+  if (!r.ok) { $("pn").innerHTML = warn(r.error); return; }
+  if (!pn.typing) drawPanel();
+  const n = sub.querySelector('a[href="#panel/f4"]');
+  if (n) n.innerHTML = "Заявки F4" + (pending(PD) ? ` <span class="pill-n">${pending(PD)}</span>` : "");
+}
+function drawPanel() {
+  const box = $("pn");
+  if (!box || !PD) return;
+  if (pn.tab === "f4") return drawF4(box);
+  if (pn.tab === "send") return drawSend(box);
+  return drawPeople(box);
+}
+
+// --- Заявки F4
+function drawF4(box) {
+  const wait = PD.f4.filter((x) => x.status === "На розгляді"), yes = PD.f4.filter((x) => x.status === "Дозволено");
+  const byDay = {};
+  yes.forEach((x) => { (byDay[x.date] = byDay[x.date] || []).push(x.name); });
+  box.innerHTML = `<section><div class="section-title"><span class="num">${wait.length}</span><h2>На розгляді</h2></div>
+      ${wait.length ? wait.map((x) => `<article class="card pn-req" data-id="${esc(x.id)}">
+        <div class="pn-req-top"><span class="ava">${esc(initials(x.name))}</span><div><b>${esc(x.name)}</b><small>${esc(dayText(x.date))} · ${esc(dayRel(x.date))}</small></div></div>
+        <p class="pn-reason">${esc(x.reason || "Без причини")}</p>
+        <textarea class="field pn-com" rows="2" maxlength="300" placeholder="Коментар студенту (для відмови — обов'язково)"></textarea>
+        <div class="pn-btns"><button class="btn pn-yes" type="button">✅ Дозволити</button><button class="btn ghost pn-no" type="button">Відмовити</button></div>
+      </article>`).join("") : `<div class="card pn-empty">🎉 Нових заявок немає</div>`}</section>
+    <section><div class="section-title"><span class="num">14</span><h2>Дозволено на 2 тижні</h2></div>
+      ${Object.keys(byDay).length ? `<div class="card pn-list">${Object.keys(byDay).sort().map((k) => `<div class="pn-li"><b>${esc(dayText(k))}</b><span>${byDay[k].map(esc).join(", ")}</span></div>`).join("")}</div>`
+        : `<div class="card pn-empty">Поки нікого</div>`}</section>`;
+  box.querySelectorAll(".pn-req").forEach((card) => {
+    const com = card.querySelector(".pn-com"), id = card.dataset.id;
+    const go = async (status, btn) => {
+      if (status === "no" && com.value.trim().length < 3) { com.classList.add("need"); com.focus(); toast("Напиши причину відмови — студент її побачить", true); return; }
+      const x = PD.f4.find((y) => y.id === id);
+      if (await pnAct({ action: "pF4", id, status, comment: com.value.trim() }, btn, status === "yes" ? "✅ Дозволено: " + x.name : "Відмовлено: " + x.name)) showPanel("f4");
+    };
+    card.querySelector(".pn-yes").addEventListener("click", (e) => go("yes", e.currentTarget));
+    card.querySelector(".pn-no").addEventListener("click", (e) => go("no", e.currentTarget));
+    com.addEventListener("input", () => com.classList.remove("need"));
+  });
+}
+
+// --- Оголошення й загальна збірка
+function drawSend(box) {
+  const f = pn.form, active = PD.people.filter((x) => x.ok && x.role !== "Пішов(ла) з УАЛ");
+  box.innerHTML = `<form class="card pn-form" id="pnf" novalidate>
+      <div class="pn-seg" role="radiogroup" aria-label="Кому">
+        <button type="button" role="radio" aria-checked="${!pn.pickTo}" data-to="all">Усім</button>
+        <button type="button" role="radio" aria-checked="${pn.pickTo}" data-to="pick">Вибраним${pn.to.length ? " · " + pn.to.length : ""}</button></div>
+      ${pn.pickTo ? `<div class="pn-pick">${active.map((x) => `<label class="pn-chk"><input type="checkbox" value="${esc(x.login)}"${pn.to.indexOf(x.login) >= 0 ? " checked" : ""}><span>${esc(x.name)}</span><small>${esc(x.role)}</small></label>`).join("")}</div>` : ""}
+      <label>Заголовок<input class="field" id="pnt" maxlength="80" value="${esc(f.title || "")}" placeholder="Напр.: Лекція о 15:00 у залі"></label>
+      <label><span>Текст <small class="opt">(необов'язково)</small></span><textarea class="field" id="pnb" rows="3" maxlength="600">${esc(f.body || "")}</textarea></label>
+      <label class="pn-urgent"><input type="checkbox" id="pnu"${f.urgent ? " checked" : ""}><span><b>🚨 Загальна збірка</b><small>Гучна тривога на телефоні й кнопка «Я йду» — ти побачиш, хто йде</small></span></label>
+      <button class="btn" type="submit" id="pns">${f.urgent ? "🚨 Оголосити збірку" : "Надіслати"}</button>
+      <p class="note">Отримують ті, хто ввімкнув сповіщення в застосунку.</p>
+    </form>
+    <section><div class="section-title"><span class="num">↺</span><h2>Останні</h2><button class="btn ghost pn-ref" type="button" id="pnr">Оновити</button></div>
+      ${PD.sends.length ? PD.sends.map((m) => `<article class="card pn-sent${m.urgent ? " urgent" : ""}">
+        <div class="pn-sent-top"><b>${m.urgent ? "🚨 " : ""}${esc(m.title)}</b><small>${esc(m.at)}</small></div>
+        ${m.body ? `<p>${esc(m.body)}</p>` : ""}<small class="pn-meta">Кому: ${esc(m.to)} · ${esc(m.state.replace(/^✅\s*[\d.]+\s[\d:]+\s·\s/, "✅ "))}</small>
+        ${m.urgent ? `<div class="pn-ack"><b>Я йду: ${m.ack.length}</b>${m.ack.length ? `<span>${m.ack.map(esc).join(", ")}</span>` : ""}</div>` : ""}
+      </article>`).join("") : `<div class="card pn-empty">Ще нічого не надсилали</div>`}</section>`;
+  const keep = () => { f.title = $("pnt").value; f.body = $("pnb").value; f.urgent = $("pnu").checked; };
+  box.querySelectorAll(".pn-seg button").forEach((b) => b.addEventListener("click", () => { keep(); pn.pickTo = b.dataset.to === "pick"; drawSend(box); }));
+  box.querySelectorAll(".pn-pick input").forEach((c) => c.addEventListener("change", () => {
+    pn.to = [...box.querySelectorAll(".pn-pick input:checked")].map((x) => x.value);
+    box.querySelector('[data-to="pick"]').textContent = "Вибраним" + (pn.to.length ? " · " + pn.to.length : "");
+  }));
+  $("pnu").addEventListener("change", () => { $("pns").textContent = $("pnu").checked ? "🚨 Оголосити збірку" : "Надіслати"; });
+  ["pnt", "pnb"].forEach((id) => { $(id).addEventListener("focus", () => { pn.typing = true; }); $(id).addEventListener("blur", () => { pn.typing = false; }); });
+  $("pnr").addEventListener("click", async (e) => { busy(e.currentTarget, true, "…"); await panelLoad(); drawSend(box); });
+  $("pnf").addEventListener("submit", async (e) => {
+    e.preventDefault(); keep();
+    if (f.title.trim().length < 2) { $("pnt").focus(); return toast("Напиши заголовок", true); }
+    if (pn.pickTo && !pn.to.length) return toast("Обери, кому надіслати", true);
+    const who = pn.pickTo ? pn.to.length + " люд." : "усім";
+    if (f.urgent && !confirm("Оголосити загальну збірку " + who + "? Телефони гучно задзвонять.")) return;
+    const r = await pnAct({ action: "pSend", title: f.title.trim(), body: f.body.trim(), urgent: f.urgent, to: pn.pickTo ? pn.to : [] }, $("pns"), f.urgent ? "🚨 Збірку оголошено" : "✅ Надіслано");
+    if (r) { pn.form = {}; pn.to = []; pn.pickTo = false; drawSend(box); }
+  });
+}
+
+// --- Люди
+const PN_FILTERS = [["all", "Усі"], ["Студент", "Студенти"], ["Ментор", "Ментори"], ["ban", "Бан F4"], ["closed", "Без доступу"]];
+function drawPeople(box) {
+  const q = pn.q.trim().toLowerCase();
+  const list = PD.people.filter((x) => (pn.filter === "all" ? x.role !== "Пішов(ла) з УАЛ" : pn.filter === "ban" ? x.f4ban : pn.filter === "closed" ? !x.ok : x.role === pn.filter)
+    && (!q || x.name.toLowerCase().indexOf(q) >= 0 || x.login.indexOf(q) >= 0));
+  box.innerHTML = `${pn.pass ? `<div class="card pn-pass" role="alert"><small>Новий пароль · ${esc(pn.pass.name)}</small>
+        <div class="pn-pass-row"><small>логін</small><code>${esc(pn.pass.login)}</code><small>пароль</small><code class="big">${esc(pn.pass.password)}</code></div>
+        <small>Передай людині особисто. Старі входи на її пристроях скинуто.</small>
+        <div class="pn-btns"><button class="btn" type="button" id="pcopy">Скопіювати</button><button class="btn ghost" type="button" id="pclose">Готово</button></div></div>` : ""}
+    <div class="pn-tools"><input class="field" id="pq" type="search" placeholder="Пошук за іменем" value="${esc(pn.q)}" autocomplete="off">
+      <div class="pn-chips">${PN_FILTERS.map(([id, t]) => `<button type="button" data-f="${id}"${pn.filter === id ? ' class="on"' : ""}>${t}</button>`).join("")}</div></div>
+    <div class="pn-people">${list.length ? list.map((x) => personRow(x)).join("") : `<div class="card pn-empty">Нікого не знайдено</div>`}</div>`;
+  const qi = $("pq");
+  qi.addEventListener("input", () => { pn.q = qi.value; const at = qi.selectionStart; drawPeople(box); const n = $("pq"); n.focus(); n.setSelectionRange(at, at); });
+  box.querySelectorAll(".pn-chips button").forEach((b) => b.addEventListener("click", () => { pn.filter = b.dataset.f; drawPeople(box); }));
+  if (pn.pass) {
+    $("pcopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(pn.pass.login + " / " + pn.pass.password); toast("Скопійовано"); } catch (e) { toast("Не вдалося скопіювати — перепиши вручну", true); } });
+    $("pclose").addEventListener("click", () => { pn.pass = null; drawPeople(box); });
+  }
+  box.querySelectorAll(".pn-person").forEach((row) => {
+    const login = row.dataset.login, x = PD.people.find((y) => y.login === login);
+    row.querySelector(".pn-person-head").addEventListener("click", () => { pn.open = pn.open === login ? "" : login; drawPeople(box); });
+    const act = async (body, btn, msg) => { if (await pnAct(Object.assign({ action: "pPerson", login }, body), btn, msg)) { if (PD.password) { pn.pass = { login: PD.login, name: PD.name, password: PD.password }; delete PD.password; } drawPeople(box); scrollTo(0, pn.pass && body.op === "pass" ? 0 : scrollY); } };
+    row.querySelectorAll("[data-ban]").forEach((b) => b.addEventListener("click", () => act({ op: "f4ban", value: b.dataset.ban !== "off", days: Number(b.dataset.ban) || 0 }, b, b.dataset.ban === "off" ? "Бан F4 знято" : "Бан F4 поставлено")));
+    const role = row.querySelector(".pn-role");
+    if (role) role.addEventListener("change", () => act({ op: "role", value: role.value }, null, "Роль: " + role.value));
+    const pass = row.querySelector(".pn-passbtn");
+    if (pass) pass.addEventListener("click", () => { if (confirm("Видати новий пароль для «" + x.name + "»? Старий перестане діяти, входи на пристроях скинуться.")) act({ op: "pass" }, pass, ""); });
+    const acc = row.querySelector(".pn-acc");
+    if (acc) acc.addEventListener("click", () => { if (x.ok && !confirm("Закрити доступ для «" + x.name + "»? Людину буде виведено з усіх пристроїв.")) return; act({ op: "access", value: !x.ok }, acc, x.ok ? "Доступ закрито" : "Доступ відкрито"); });
+  });
+}
+function personRow(x) {
+  const open = pn.open === x.login, admin = PD.admin, mine = x.name === PD.me;
+  const tags = [x.admin ? `<span class="tag">адмін</span>` : "", x.f4ban ? `<span class="tag warn-t">бан F4${x.f4until ? " до " + esc(dayText(x.f4until)) : ""}</span>` : "", !x.ok ? `<span class="tag bad-t">без доступу</span>` : ""].join("");
+  return `<div class="card pn-person${open ? " open" : ""}" data-login="${esc(x.login)}">
+    <button class="pn-person-head" type="button" aria-expanded="${open}"><span class="ava">${esc(initials(x.name))}</span>
+      <span class="pn-pn"><b>${esc(x.name)}</b><small>${esc(x.role)}${admin && x.devs !== undefined ? " · пристроїв " + x.devs : ""}</small>${tags ? `<span class="pn-tags">${tags}</span>` : ""}</span><span class="pn-chev" aria-hidden="true">›</span></button>
+    ${open ? `<div class="pn-acts">
+      <div class="pn-act"><span>F4</span><div class="pn-btns">${x.f4ban ? `<button class="btn ghost" type="button" data-ban="off">Зняти бан F4</button>`
+        : `<button class="btn ghost" type="button" data-ban="7">Бан на 7 днів</button><button class="btn ghost" type="button" data-ban="30">На 30 днів</button><button class="btn ghost" type="button" data-ban="0">До зняття</button>`}</div></div>
+      ${admin ? `<div class="pn-act"><span>Роль</span><select class="field pn-role">${PD.roles.map((r) => `<option${r === x.role ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></div>
+      <div class="pn-act"><span>Вхід</span><div class="pn-btns"><button class="btn ghost pn-passbtn" type="button">🔑 Новий пароль</button>
+        ${mine ? "" : `<button class="btn ghost pn-acc${x.ok ? " danger" : ""}" type="button">${x.ok ? "Закрити доступ" : "Відкрити доступ"}</button>`}</div></div>` : ""}
+    </div>` : ""}</div>`;
 }
 
 // Service worker — лише в межах папки застосунку (scope ./), не для робочого сайту

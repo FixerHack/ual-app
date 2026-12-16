@@ -16,7 +16,8 @@ const RangeProto = Object.getPrototypeOf(ss.sheets[0].getRange(1, 1));
 const c = M.load(fs.readFileSync(path.join(__dirname, "../backend/Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Live.gs"), "utf8")
   + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Records.gs"), "utf8")
   + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Push.gs"), "utf8")
-  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Import.gs"), "utf8"));
+  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Import.gs"), "utf8")
+  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Panel.gs"), "utf8"));
 const out = (o) => JSON.parse(o.t);
 const post = (d) => out(c.doPost({ postData: { contents: JSON.stringify(Object.assign({ device: "dev1", ua: "Mac · Chrome" }, d)) } }));
 const get = (p) => out(c.doGet({ parameter: p }));
@@ -338,6 +339,48 @@ ok(post({ action: "ack", token: "nope", id: PS._get(2, 9) }).ok === false, "«Я
 putRow(3, ["", "Усім", "", "", false, true, "", "", ""]);
 edit(PS, 3, 6);
 ok(/Немає заголовка/.test(PS._get(3, 7)) && PS._get(3, 6) === false, "без заголовка — не надсилаємо");
+
+// --- Panel.gs: панель менторів і адмінів
+const mt = ml.token, pp = (o, t) => { fresh(); return post(Object.assign({ token: t || mt }, o)); };
+ok(pp({ action: "panel" }, s9).ok === false && /менторів/.test(pp({ action: "panel" }, s9).error), "студентові панель недоступна");
+ok(pp({ action: "panel" }, "nope").auth === false, "без входу — ні");
+TF.appendRow(["t-p1", day(-1), "Мельник Аріна", day(5), "Сім'я · весілля", "На розгляді", "", "", ""]);
+let pd = pp({ action: "panel" });
+ok(pd.ok && pd.admin === false && pd.f4.some((x) => x.id === "t-p1" && x.status === "На розгляді") && pd.people.some((x) => x.login === "arina.m" && x.devs === undefined) && !pd.people.some((x) => x.name === "Тестовий акаунт"), "ментор бачить заявки F4 і людей (без пристроїв)");
+ok(/причину/.test(pp({ action: "pF4", id: "t-p1", status: "no", comment: "" }).error), "відмова без причини — ні");
+const nS = sent.length;
+const dec = pp({ action: "pF4", id: "t-p1", status: "yes", comment: "Гарного дня" });
+const tp = TF.getLastRow();
+ok(dec.ok && TF._get(tp, 6) === "Дозволено" && TF._get(tp, 7) === "Гарного дня" && dec.f4.find((x) => x.id === "t-p1").status === "Дозволено", "ментор дозволяє F4 — у таблиці F4 «Рішення»");
+const dp = JSON.parse(sent[sent.length - 1].o.payload);
+ok(sent.length === nS + 1 && dp.to.join() === "arina.m" && /F4 на .* дозволено/.test(dp.msg.title), "студент отримує сповіщення про рішення");
+ok(c.lvPersonal_("Мельник Аріна").f4.mine.some((m) => m.status === "Дозволено" && m.comment === "Гарного дня"), "студент бачить рішення в «Моїх заявках»");
+const ps = pp({ action: "pSend", title: "Збір о 18:00", body: "У лекторії", urgent: true, to: ["arina.m"] });
+const lr2 = c.lastFilled_(PS, 3);
+ok(ps.ok && PS._get(lr2, 3) === "Збір о 18:00" && PS._get(lr2, 2) === "Мельник Аріна" && PS._get(lr2, 5) === true && /^✅/.test(PS._get(lr2, 7)) && ps.sends[0].title === "Збір о 18:00", "оголошення / збірка з панелі — рядок у «Розсилках», надіслано");
+post({ action: "ack", token: s9, id: PS._get(lr2, 9) });
+ok(pp({ action: "panel" }).sends[0].ack.join() === "Мельник Аріна", "у панелі видно, хто відповів «Я йду»");
+ok(pp({ action: "pSend", title: "" }).error === "Напиши заголовок", "без заголовка — ні");
+ok(/лише адмін/.test(pp({ action: "pPerson", login: "arina.m", op: "pass" }).error), "ментор не скидає паролі");
+const bn = pp({ action: "pPerson", login: "arina.m", op: "f4ban", value: true, days: 7 });
+ok(bn.ok && P._get(pRow("Мельник Аріна"), 8) === true && P._get(pRow("Мельник Аріна"), 9) instanceof CDate && bn.people.find((x) => x.login === "arina.m").f4ban, "ментор ставить бан F4 на 7 днів");
+ok(/тимчасово заборонено/.test(f4({ date: lvDay(day(40)), reasonType: "Сім'я" }).error), "з баном F4 подати не можна");
+pp({ action: "pPerson", login: "arina.m", op: "f4ban", value: false });
+ok(P._get(pRow("Мельник Аріна"), 8) === false, "бан знято");
+// адмін
+P._set(mp, 7, true); edit(P, mp, 7);
+pd = pp({ action: "panel" });
+ok(pd.admin && typeof pd.people[0].devs === "number", "адмін бачить і пристрої");
+const np = pp({ action: "pPerson", login: "arina.m", op: "pass" });
+ok(np.ok && np.password && np.password !== "" && !/⚠️/.test(np.password) && login("arina.m", np.password, "devX").ok, "адмін видає новий пароль — він одразу діє");
+fresh(); ok(c.who_(s9) === null, "старі сесії після нового пароля скинуто");
+const ar = pp({ action: "pPerson", login: "arina.m", op: "role", value: "Ментор" });
+ok(ar.ok && P._get(pRow("Мельник Аріна"), 2) === "Ментор", "адмін змінює роль");
+pp({ action: "pPerson", login: "arina.m", op: "role", value: "Студент" });
+const cl = pp({ action: "pPerson", login: "arina.m", op: "access", value: false });
+ok(cl.ok && P._get(pRow("Мельник Аріна"), 6) === false && login("arina.m", np.password, "devY").ok === false, "адмін закриває доступ — увійти не можна");
+pp({ action: "pPerson", login: "arina.m", op: "access", value: true });
+ok(/Собі/.test(pp({ action: "pPerson", login: "pryklad.mentor", op: "access", value: false }).error), "собі доступ не закрити");
 
 if (false) fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
 console.log(fails ? `\n❌ Провалено: ${fails}` : "\n✅ Усі тести бекенду пройдено");
