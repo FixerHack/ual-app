@@ -44,6 +44,7 @@ function header(section) {
 }
 
 function route() {
+  if (Install.must) return showInstall();
   if (!App.token) return showLogin();
   const h = location.hash.slice(1);
   scrollTo(0, 0);
@@ -61,6 +62,34 @@ function busy(btn, on, text) {
   if (on) { btn.dataset.t = btn.textContent; btn.textContent = text; } else if (btn.dataset.t) btn.textContent = btn.dataset.t;
 }
 const warn = (msg) => (msg ? `<div class="warn" role="alert">⚠️ ${esc(msg)}</div>` : "");
+
+// --- Лише встановлений застосунок: у браузері — екран встановлення ---
+function showInstall() {
+  document.title = "УАЛ · Встанови застосунок";
+  header();
+  document.querySelector("#hdr .who-btn")?.remove();
+  const step = (n, t) => `<li><span class="st-n">${n}</span><span>${t}</span></li>`;
+  let how;
+  if (Install.done) how = `<div class="card inst-card ok"><h3>✅ Встановлено</h3><p>Закрий браузер і відкрий <b>УАЛ ТЕСТ</b> зі значка на головному екрані.</p></div>`;
+  else if (Install.inApp) how = `<div class="card inst-card"><h3>Відкрий у браузері</h3><p>Із цього вікна (Instagram, Telegram…) застосунок не встановлюється.</p>
+      <ol class="inst-steps">${step(1, "Натисни <b>⋯</b> або <b>⋮</b> угорі")}${step(2, Install.ios ? "Вибери «Відкрити в Safari»" : "Вибери «Відкрити в Chrome» / «у браузері»")}${step(3, "Там встанови застосунок")}</ol></div>`;
+  else if (Install.ios && Install.iosOther) how = `<div class="card inst-card"><h3>Відкрий у Safari</h3><p>На iPhone застосунок встановлюється лише через <b>Safari</b>. Скопіюй адресу й відкрий її там.</p></div>`;
+  else if (Install.ios) how = `<div class="card inst-card"><h3>Як встановити на iPhone</h3>
+      <ol class="inst-steps">${step(1, "Натисни <b>Поділитися</b> <span class=\"ios-share\">⬆︎</span> внизу екрана")}${step(2, "Прокрути й вибери <b>«На початковий екран»</b>")}${step(3, "Натисни <b>«Додати»</b>")}${step(4, "Відкрий <b>УАЛ ТЕСТ</b> зі значка на головному екрані")}</ol></div>`;
+  else if (Install.canPrompt) how = `<div class="card inst-card"><h3>Один дотик</h3><p>Застосунок з'явиться на головному екрані, як звичайна апка.</p>
+      <button class="btn inst-btn" type="button" id="inst">Встановити застосунок</button></div>`;
+  else how = `<div class="card inst-card"><h3>Як встановити</h3>
+      <ol class="inst-steps">${step(1, Install.android ? "Відкрий цю сторінку в <b>Chrome</b>" : "Відкрий цю сторінку в <b>Chrome</b> або <b>Edge</b>")}${step(2, "Меню <b>⋮</b> → <b>«Встановити застосунок»</b> / «Додати на головний екран»")}${step(3, "Відкрий <b>УАЛ ТЕСТ</b> зі значка")}</ol>
+      <p class="note">Вже встановлено? Відкрий значок <b>УАЛ ТЕСТ</b> на головному екрані.</p></div>`;
+  view.innerHTML = `<section class="auth-hero">
+      <span class="eyebrow">Лише для студентів УАЛ Львів</span>
+      <h1>Встанови <span>застосунок</span></h1>
+      <p class="lead">УАЛ працює лише як застосунок на телефоні — у браузері ним користуватися не можна.</p>
+    </section>${how}`;
+  const b = $("inst");
+  if (b) b.addEventListener("click", async () => { busy(b, true, "Встановлюємо…"); await Install.prompt(); busy(b, false); showInstall(); });
+}
+Install.watch(() => { if (Install.must) showInstall(); });
 
 // --- Вхід ---
 function showLogin(error, typed) {

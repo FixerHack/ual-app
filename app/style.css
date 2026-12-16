@@ -158,16 +158,12 @@ a.brand, a.who-btn { text-decoration: none; color: inherit; }
 .brand-section { overflow: hidden; text-overflow: ellipsis; }
 .cat.off, .page-row.off { opacity: .55; }
 
-/* ---------- підказка «Встанови застосунок» ---------- */
-.install-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 500; padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0)); animation: sheetUp .3s ease-out; }
-@keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
-.install-card {
-  max-width: 560px; margin: 0 auto; display: grid; grid-template-columns: 56px 1fr; gap: 12px 14px; align-items: center;
-  background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 16px; box-shadow: 0 -8px 40px rgba(0, 0, 0, .35);
-}
-.install-card img { border-radius: 14px; }
-.install-text b { display: block; font-family: "Unbounded", sans-serif; font-size: .98rem; line-height: 1.3; margin-bottom: 4px; }
-.install-text small { color: var(--muted); font-size: .86rem; line-height: 1.45; display: block; }
+/* ---------- екран «Встанови застосунок» ---------- */
+.inst-card { max-width: 520px; }
+.inst-card h3 { margin-bottom: 10px; }
+.inst-card.ok { border-color: #3f8f5a; }
+.inst-btn { width: 100%; margin-top: 6px; padding: 15px 22px; font-size: 1rem; }
+.inst-steps { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 12px; }
+.inst-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.st-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--violet-strong); color: #fff; font-weight: 700; font-size: .85rem; }
 .ios-share { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--violet-bg); color: var(--violet); font-weight: 700; }
-.install-btns { grid-column: 1 / -1; display: flex; gap: 10px; }
-.install-btns .btn { flex: 1; padding: 11px 16px; }
