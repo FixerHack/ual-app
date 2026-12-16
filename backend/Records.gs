@@ -1,17 +1,13 @@
-// УАЛ App — ТЕСТ. Запис F4 і книжок — ЛИШЕ в тестові таблиці:
-//   • заявки F4 — в ОКРЕМУ таблицю «УАЛ App · F4 (тест)» (аркуш TW_F4): доступ до неї дають людям, що працюють з F4,
-//     не відкриваючи їм таблицю застосунку (люди, паролі, пристрої). Посилання — в «Налаштуваннях», рядок SET_F4_BOOK;
-//     setup() створює таблицю сам, якщо рядок порожній;
-//   • книжки — у таблицю застосунку (аркуш TW_LOG).
-//
-// Застосунок показує робочі дані (Live.gs, читання) + свої тестові записи поверх них:
-//   • заявки F4 тестерів — у календарі F4 і в «Моїх заявках» разом із робочими;
-//   • взяті / повернені книжки — поверх стану робочого «Журналу».
-// Робочі заявки й записи тут лише видно: скасувати / написати звіт до них можна тільки на основному сайті.
-// Рішення про тестову заявку — ментори ставлять самі в колонці «Рішення» аркуша TW_F4 окремої таблиці F4.
+// УАЛ App — ТЕСТ. Запис F4 і книжок.
+//   • F4 — в ОКРЕМУ таблицю «УАЛ App · F4 (тест)»: аркуші «Заявки», «Причини», «Заборонені дні». Доступ до неї дають тим,
+//     хто працює з F4, не відкриваючи таблицю застосунку (люди, паролі, пристрої). Посилання — в «Налаштуваннях» (SET_F4_BOOK),
+//     setup() створює таблицю сам. Рішення про заявку — у колонці «Рішення» аркуша «Заявки».
+//   • книжки — аркуш «Бібліотека» таблиці застосунку (хто що взяв / повернув).
 // Правила F4 — ті самі, що на сайті: дата наперед, не на заборонені дні, проміжок між F4, бан, режим тестування.
 
-const TW_F4 = "F4 · заявки (тест)", TW_LOG = "Книжки · журнал (тест)";
+const TW_F4 = "Заявки", TW_LOG = "Бібліотека";
+const TW_F4_OLD = "F4 · заявки (тест)", TW_LOG_OLD = "Книжки · журнал (тест)";   // старі назви — перейменовуються
+const TW_REASONS = "Причини", TW_CLOSED = "Заборонені дні";
 const TW_F4_HEAD = ["ID", "Подано", "Студент", "Дата", "Причина", "Рішення", "Коментар", "Звіт за день", "Звіт подано"];
 const TW_LOG_HEAD = ["Дата", "ID книжки", "Назва", "Студент", "Дія", "Пристрій", "Примітка"];
 const TW_PREFIX = "t-";                                // ID тестових заявок — щоб не сплутати з робочими
@@ -40,6 +36,8 @@ function setupRecords_() {
     setSetting_(SET_F4_BOOK, book.getUrl());
     memo_.twF4Book = book;
   }
+  const oldF = book.getSheetByName(TW_F4_OLD);
+  if (oldF && !book.getSheetByName(TW_F4)) oldF.setName(TW_F4);
   let f = book.getSheetByName(TW_F4);
   if (!f) {
     f = book.insertSheet(TW_F4);
@@ -52,13 +50,21 @@ function setupRecords_() {
       .requireValueInList([LV_F4.wait, LV_F4.yes, LV_F4.no, LV_F4.cancel], true).setAllowInvalid(false).build());
     f.hideColumns(1);
     f.setColumnWidth(3, 200); f.setColumnWidth(5, 280); f.setColumnWidth(7, 220); f.setColumnWidth(8, 320);
-    f.getRange(1, TW_F4_HEAD.length + 2).setValue("ТЕСТОВІ заявки F4 із застосунку (у робочу таблицю F4 не потрапляють). Ця таблиця — лише для F4: доступ до неї не відкриває таблицю застосунку.\n"
+    f.getRange(1, TW_F4_HEAD.length + 2).setValue("Заявки F4 із застосунку. Ця таблиця — лише для F4: доступ до неї не відкриває таблицю застосунку.\n"
       + "Рішення — у колонці «Рішення»: застосунок побачить його за хвилину.").setWrap(true);
     f.setColumnWidth(TW_F4_HEAD.length + 2, 360);
     ["Аркуш1", "Sheet1"].forEach((n) => { const x = book.getSheetByName(n); if (x && x.getLastRow() === 0) book.deleteSheet(x); });
   }
+  [[TW_REASONS, ["Причина"], 260], [TW_CLOSED, ["З", "По", "Причина"], 160]].forEach(([n, head, w]) => {
+    if (book.getSheetByName(n)) return;
+    const x = book.insertSheet(n);
+    x.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold");
+    x.setFrozenRows(1);
+    head.forEach((h, j) => x.setColumnWidth(j + 1, j === head.length - 1 ? 300 : w));
+    if (n === TW_CLOSED) x.getRange("A2:B").setNumberFormat("dd.MM.yyyy (ddd)");
+  });
   // заявки, що раніше лежали в таблиці застосунку, — переносимо в окрему таблицю F4
-  const old = ss.getSheetByName(TW_F4);
+  const old = ss.getSheetByName(TW_F4_OLD) || ss.getSheetByName(TW_F4);
   if (old) {
     if (old.getLastRow() > 1) {
       const rows = old.getRange(2, 1, old.getLastRow() - 1, TW_F4_HEAD.length).getValues();
@@ -71,6 +77,8 @@ function setupRecords_() {
     have.forEach((t) => ScriptApp.deleteTrigger(t));
     ScriptApp.newTrigger("onF4Edit").forSpreadsheet(book.getId()).onEdit().create();
   }
+  const oldL = ss.getSheetByName(TW_LOG_OLD);
+  if (oldL && !ss.getSheetByName(TW_LOG)) oldL.setName(TW_LOG);
   let l = ss.getSheetByName(TW_LOG);
   if (!l) {
     l = ss.insertSheet(TW_LOG);
@@ -78,7 +86,7 @@ function setupRecords_() {
     l.setFrozenRows(1);
     l.getRange("A2:A").setNumberFormat("dd.MM.yyyy HH:mm");
     l.setColumnWidth(3, 260); l.setColumnWidth(4, 200);
-    l.getRange(1, TW_LOG_HEAD.length + 2).setValue("ТЕСТОВІ записи книжок із застосунку — поверх робочого «Журналу» (у нього не пишуться).").setWrap(true);
+    l.getRange(1, TW_LOG_HEAD.length + 2).setValue("Хто взяв і повернув книжки (пише застосунок). Каталог книжок — на сайті.").setWrap(true);
     l.setColumnWidth(TW_LOG_HEAD.length + 2, 360);
   }
 }
@@ -188,7 +196,6 @@ function twF4Report_(rec, d, dev) {
 // --- книжки: стан = робочий «Журнал», поверх нього — тестовий журнал (за часом)
 function twLoans_() {
   const rows = [];
-  lvRows_("lib", "Журнал", 5).forEach((r) => rows.push({ at: lvDate_(r[0]), id: str_(r[1]), name: String(r[3]), act: r[4] }));
   twLog_().forEach((r) => rows.push({ at: r[0], id: str_(r[1]), name: String(r[3]), act: r[4] }));
   const t = (x) => (x.at instanceof Date ? x.at.getTime() : 0), loans = {};
   rows.sort((a, b) => t(a) - t(b)).forEach((x) => {
@@ -230,7 +237,6 @@ function twPost_(d, dev) {
   if (["f4", "f4cancel", "f4report", "f4file", "f4fileDel", "take", "return", "sync"].indexOf(act) < 0) return null;
   const rec = who_(d.token);
   if (!rec) return { ok: false, auth: false, error: "Спершу увійди" };
-  if (!lvOn_()) return { ok: false, error: "Тестову версію ще не підключено до даних сайту — напиши адміністратору" };
   if (act === "sync") return { ok: true, loans: twLoans_() };
   if (act === "f4file" || act === "f4fileDel") return { ok: false, error: "У тестовій версії файли до звіту не приймаються — напиши звіт текстом" };
   if (!twF4Sheet_() || !sheet_(TW_LOG)) setupRecords_();

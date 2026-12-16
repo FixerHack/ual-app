@@ -136,7 +136,7 @@ const App = (() => {
 // ---------------------------------------------------------------------------
 const Demo = (() => {
   const K = "ualapp-demo";
-  const ME = { name: "Тестер Демо", role: "Голова депу", admin: false, cad: "I", pos: ["Департамент освіти · Голова депу", "Купка 2 · Учасник"] };
+  const ME = { name: "Тестер Демо", role: "Голова депу", kind: "Студент", admin: false, cad: "I", pos: ["Департамент освіти · Голова депу", "Купка 2 · Учасник"] };
   const db = () => { try { return JSON.parse(localStorage.getItem(K)) || { sessions: {} }; } catch (e) { return { sessions: {} }; } };
   const save = (d) => localStorage.setItem(K, JSON.stringify(d));
   const sess = () => Math.random().toString(36).slice(2) + Date.now().toString(36);

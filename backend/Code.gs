@@ -21,8 +21,12 @@
 const SH_PEOPLE = "Люди", SH_DEVICES = "Пристрої", SH_LOG = "Логи", SH_SETTINGS = "Налаштування";
 const CADS = ["I", "II", "III"];
 const cadSheet_ = (c) => "Каденція " + c;
-const P_HEAD = ["Ім'я", "Логін", "Пароль", "Новий пароль", "Доступ", "Адмін", "Ліміт пристроїв", "Пристроїв", "Де зараз", "Стан", "Хеш", "Відбиток"];
-const P_NAME = 1, P_LOGIN = 2, P_PASS = 3, P_NEWPASS = 4, P_ACCESS = 5, P_ADMIN = 6, P_LIMIT = 7, P_DEVS = 8, P_WHERE = 9, P_STATE = 10, P_HASH = 11, P_FP = 12;
+const P_HEAD = ["Ім'я", "Роль", "Логін", "Пароль", "Новий пароль", "Доступ", "Адмін", "Бан F4", "Бан F4 до", "Ліміт пристроїв", "Пристроїв", "Де зараз", "Стан", "Хеш", "Відбиток"];
+const P_NAME = 1, P_ROLE = 2, P_LOGIN = 3, P_PASS = 4, P_NEWPASS = 5, P_ACCESS = 6, P_ADMIN = 7, P_F4BAN = 8, P_F4UNTIL = 9, P_LIMIT = 10, P_DEVS = 11, P_WHERE = 12, P_STATE = 13, P_HASH = 14, P_FP = 15;
+const ROLES = ["Студент", "Ментор", "Керівник осередку", "Пішов(ла) з УАЛ"];
+// Стара розкладка «Людей» (до ролей і бану F4): колонка → нова колонка
+const P_OLD_HEAD = ["Ім'я", "Логін", "Пароль", "Новий пароль", "Доступ", "Адмін", "Ліміт пристроїв", "Пристроїв", "Де зараз", "Стан", "Хеш", "Відбиток"];
+const P_OLD_TO_NEW = [P_NAME, P_LOGIN, P_PASS, P_NEWPASS, P_ACCESS, P_ADMIN, P_LIMIT, P_DEVS, P_WHERE, P_STATE, P_HASH, P_FP];
 const D_HEAD = ["Логін", "Тип", "Браузер", "Додано", "Востаннє", "Вийти", "Код пристрою", "Сесія"];
 const D_LOGIN = 1, D_TYPE = 2, D_UA = 3, D_ADDED = 4, D_SEEN = 5, D_LOGOUT = 6, D_DEV = 7, D_SESSION = 8;
 const L_HEAD = ["Час", "Подія", "Логін", "Пристрій", "Тип", "Деталі"];
@@ -167,8 +171,11 @@ function setup() {
     return sh;
   };
   const p = make(SH_PEOPLE, P_HEAD);
+  migratePeople_(p);
   p.hideColumns(P_HASH, 2);                                // хеш і відбиток — службові
-  p.setColumnWidth(P_NAME, 220); p.setColumnWidth(P_LOGIN, 150); p.setColumnWidth(P_PASS, 170); p.setColumnWidth(P_WHERE, 320); p.setColumnWidth(P_STATE, 280);
+  p.setColumnWidth(P_NAME, 220); p.setColumnWidth(P_ROLE, 150); p.setColumnWidth(P_LOGIN, 150); p.setColumnWidth(P_PASS, 170); p.setColumnWidth(P_WHERE, 320); p.setColumnWidth(P_STATE, 280);
+  p.getRange(2, P_ROLE, 999, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ROLES, true).setAllowInvalid(false).build());
+  p.getRange(2, P_F4UNTIL, 999, 1).setNumberFormat("dd.MM.yyyy HH:mm");
   p.setFrozenColumns(1);
   make(SH_DEVICES, D_HEAD).hideColumns(D_SESSION);
   make(SH_LOG, L_HEAD);
@@ -180,7 +187,7 @@ function setup() {
   Object.keys(LV_SET).forEach((k) => { if (!settings_().hasOwnProperty(LV_SET[k])) setSetting_(LV_SET[k], ""); });   // Live.gs
   setupRecords_();                                                                                                      // Records.gs
   setupPush_();                                                                                                         // Push.gs
-  setupMirror_();                                                                                                       // Mirror.gs
+  setupImport_();                                                                                                       // Import.gs
   const cadRow = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 1).getValues().findIndex((r) => str_(r[0]) === SET_CAD) + 2;
   s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([CAD_AUTO].concat(CADS), true).setHelpText("авто — за датами старту нижче; I / II / III — вручну").build());
   s.setColumnWidth(1, 260); s.setColumnWidth(2, 420);
@@ -191,7 +198,7 @@ function setup() {
   if (have.indexOf("onAppEdit") < 0) ScriptApp.newTrigger("onAppEdit").forSpreadsheet(ss.getId()).onEdit().create();
   if (have.indexOf("onEdgeTick") < 0) ScriptApp.newTrigger("onEdgeTick").timeBased().everyMinutes(1).create();
   ensurePeople_();
-  if (lvOn_()) mirrorRefresh();                                                                                         // перша копія сайту
+  if (!str_(settings_()[SET_IMPORTED]) && lvIds_().site) importFromSite();                                             // дані сайту — один раз
 }
 
 // Випадний список імен з «Люди» — щоб у складі не було описок
@@ -270,7 +277,7 @@ function positions_() {
   return (memo_.pos = { cad, byName });
 }
 const posText_ = (p) => (p.where ? p.where + " · " + p.role : p.role);
-const roleOf_ = (rec, pos) => (pos && pos.length ? pos[0].role : rec.admin ? "Адмін" : "Учасник");
+const roleOf_ = (rec, pos) => (pos && pos.length ? pos[0].role : rec.admin ? "Адмін" : rec.role || "Учасник");
 
 // ============================================================================
 // Люди
@@ -283,13 +290,27 @@ function people_() {
     const login = cleanLogin_(r[P_LOGIN - 1]), name = str_(r[P_NAME - 1]), hash = str_(r[P_HASH - 1]);
     if (!login || !name || !hash || byLogin[login]) return;          // перший рядок з логіном — справжній, дублікати не діють
     const lim = Number(r[P_LIMIT - 1]);
+    const until = r[P_F4UNTIL - 1], ban = r[P_F4BAN - 1] === true && (!(until instanceof Date) || until.getTime() > Date.now());
     const rec = { row: i + 2, login, name, hash, fp: str_(r[P_FP - 1]), ok: r[P_ACCESS - 1] === true, admin: r[P_ADMIN - 1] === true,
+                  role: ROLES.indexOf(str_(r[P_ROLE - 1])) >= 0 ? str_(r[P_ROLE - 1]) : ROLES[0], f4ban: ban, f4banUntil: ban && until instanceof Date ? until : null,
                   limit: lim > 0 ? Math.floor(lim) : DEFAULT_LIMIT };
     byLogin[login] = rec; list.push(rec);
   });
   return (memo_.people = { sheet: sh, byLogin, list });
 }
 const peopleChanged_ = () => { delete memo_.people; edgeDirty_(); };
+
+// «Люди» старої розкладки (без «Ролі» й бану F4) — переставляємо колонки на нові місця, дані не губляться
+function migratePeople_(sh) {
+  const head = sh.getRange(1, 1, 1, P_OLD_HEAD.length).getValues()[0].map(str_);
+  if (head.join("|") !== P_OLD_HEAD.join("|")) return false;
+  const n = Math.max(0, sh.getLastRow() - 1);
+  const rows = n ? sh.getRange(2, 1, n, P_OLD_HEAD.length).getValues() : [];
+  const out = rows.map((r) => { const x = P_HEAD.map(() => ""); r.forEach((v, j) => { x[P_OLD_TO_NEW[j] - 1] = v; }); x[P_ROLE - 1] = ROLES[0]; x[P_F4BAN - 1] = false; return x; });
+  sh.getRange(1, 1, 1, P_HEAD.length).setValues([P_HEAD]).setFontWeight("bold");
+  if (n) { sh.getRange(2, 1, n, P_HEAD.length).clearDataValidations(); sh.getRange(2, 1, n, P_HEAD.length).setValues(out); }
+  return true;
+}
 
 // Після кожної правки в «Люди»: логін, пароль, галочки, «Де зараз», «Стан»
 function ensurePeople_() {
@@ -314,6 +335,8 @@ function ensurePeople_() {
     if (typeof r[P_ACCESS - 1] !== "boolean" || !str_(r[P_HASH - 1])) r[P_ACCESS - 1] = true;
     if (typeof r[P_ADMIN - 1] !== "boolean") r[P_ADMIN - 1] = false;
     if (!(Number(r[P_LIMIT - 1]) > 0)) r[P_LIMIT - 1] = DEFAULT_LIMIT;
+    if (ROLES.indexOf(str_(r[P_ROLE - 1])) < 0) r[P_ROLE - 1] = ROLES[0];
+    if (typeof r[P_F4BAN - 1] !== "boolean") r[P_F4BAN - 1] = false;
 
     // Пароль
     const vis = str_(r[P_PASS - 1]), hash = str_(r[P_HASH - 1]), fp = str_(r[P_FP - 1]);
@@ -342,7 +365,7 @@ function ensurePeople_() {
   });
   sh.getRange(2, 1, n, P_HEAD.length).setValues(rows.map((r) => r.map((v, j) => (typeof v === "string" ? safe_(v) : v))));
   rows.forEach((r, i) => {
-    if (live[i + 2]) [P_NEWPASS, P_ACCESS, P_ADMIN].forEach((c) => sh.getRange(i + 2, c).insertCheckboxes());
+    if (live[i + 2]) [P_NEWPASS, P_ACCESS, P_ADMIN, P_F4BAN].forEach((c) => sh.getRange(i + 2, c).insertCheckboxes());
   });
   peopleChanged_();
   if (dropped.length) dropDevices_((d) => dropped.indexOf(d.login) >= 0, "новий пароль");
@@ -414,7 +437,7 @@ function who_(token) {
 // Хто людина: ім'я, головна посада, усі посади поточної каденції й купка
 function profile_(rec) {
   const p = positions_(), mine = p.byName[rec.name] || [];
-  return { login: rec.login, name: rec.name, role: roleOf_(rec, mine), admin: rec.admin, cad: p.cad, pos: mine.map(posText_) };
+  return { login: rec.login, name: rec.name, role: roleOf_(rec, mine), kind: rec.role, admin: rec.admin, cad: p.cad, pos: mine.map(posText_) };
 }
 const whoJson_ = (rec) => (rec ? Object.assign({ who: "ok" }, profile_(rec)) : { who: "none" });
 
@@ -554,7 +577,7 @@ function edgeSecretNew() {
 }
 function edgeSnapshot_() {
   const t = people_(), pos = positions_(), sessions = {}, people = {};
-  t.list.forEach((r) => { if (r.ok) { const p = pos.byName[r.name] || []; people[r.login] = { n: r.name, r: roleOf_(r, p), p: p.map(posText_), c: pos.cad, a: r.admin }; } });
+  t.list.forEach((r) => { if (r.ok) { const p = pos.byName[r.name] || []; people[r.login] = { n: r.name, r: roleOf_(r, p), k: r.role, p: p.map(posText_), c: pos.cad, a: r.admin }; } });
   devices_().rows.forEach((d) => { if (people[d.login] && !stale_(d)) sessions[sha_(d.session)] = { l: d.login, d: d.dev }; });
   // розділи сайту: спільні — один раз, особисті (учасники, F4) — у кожної людини
   t.list.forEach((r) => { if (people[r.login]) people[r.login].x = lvPersonal_(r.name); });

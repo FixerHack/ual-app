@@ -1,14 +1,9 @@
-// УАЛ App — ТЕСТ. Дані з РОБОЧИХ таблиць сайту — ЛИШЕ ЧИТАННЯ.
+// УАЛ App — ТЕСТ. Дані розділів (розклад, F4, учасники, дні народження, склад) — з ВЛАСНИХ аркушів застосунку.
 //
-// ⚠️ Цей файл НІЧОГО не пише в робочі таблиці. Увесь доступ до них — через одну функцію lvRows_ (getValues),
-//    у ній немає жодного setValue / insertSheet / appendRow. Тест tests/backend-test.js це перевіряє.
-//    Записи застосунку (F4, книжки) — лише в тестову таблицю: Records.gs.
-//
-// Які таблиці — посилання (або ID) в «Налаштуваннях» тестової таблиці, рядки LV_SET нижче.
-// Розклад — з аркуша «Розклад» робочої «УАЛ · Сайт»: туди його щопівгодини кладе робочий скрипт зі «Стежини».
-// Токени «Стежини» тестовому скрипту НЕ потрібні (і не можна: токен одноразовий — спільний зламав би робочий сайт).
-//
-// Відповіді — того самого формату, що в робочого сайту (?all=1): сторінки сайту працюють у застосунку без змін.
+// Таблиця застосунку — окрема робоча таблиця апки: адміни керують нею, сайт — своєю. Дані сайту переносяться
+// в неї один раз (Import.gs → importFromSite); далі апка читає лише свої аркуші. Виняток — «Розклад»: його
+// джерело «Стежина», тож поки в апки немає власного підключення, аркуш оновлюється з сайту кожні 30 хв.
+// Цей файл НІЧОГО не пише (тест це перевіряє). Відповіді — у форматі сайту (?all=1): сторінки сайту працюють без змін.
 
 const LV_SET = {
   lib: "Робоча таблиця «Бібліотека» (лише читання)",
@@ -38,42 +33,25 @@ function lvIds_() {
   Object.keys(LV_SET).forEach((k) => { out[k] = lvId_(st[LV_SET[k]]); });
   return out;
 }
-const lvOn_ = () => !!lvIds_().site;
+const lvOn_ = () => true;                                // дані — власні, завжди є
 
-// ЄДИНИЙ доступ до даних сайту: значення рядків 2…(або firstRow…) аркуша. Лише getValues.
-// Читає копію в таблиці застосунку («Сайт · …», Mirror.gs), а поки її немає — робочу таблицю.
-// Дати повертаються як { t: мс } (так їх можна покласти в кеш), читай через lvDate_.
+// Значення рядків 2…(або firstRow…) власного аркуша. Дати — як { t: мс }, читай через lvDate_.
+//   "site" — таблиця застосунку, "f4" — окрема таблиця F4 (Records.gs).
 function lvRows_(key, sheetName, cols, firstRow) {
-  const id = lvIds_()[key];
-  if (!id) return [];
   const ck = "lv:" + key + ":" + sheetName + ":" + cols + ":" + (firstRow || 2);
   if (memo_[ck]) return memo_[ck];
-  try { const hit = cache_().get(ck); if (hit) return (memo_[ck] = JSON.parse(hit)); } catch (e) {}
-  let rows = [];
-  try {
-    // спершу — копія в таблиці застосунку (Mirror.gs), якщо її вже зроблено; інакше — робоча таблиця напряму
-    const mirror = typeof mirrorSheet_ === "function" ? mirrorSheet_(key, sheetName) : null;
-    const sh = mirror || (memo_["lvss:" + key] || (memo_["lvss:" + key] = SpreadsheetApp.openById(id))).getSheetByName(sheetName), r0 = firstRow || 2;
-    if (sh && sh.getLastRow() >= r0) rows = sh.getRange(r0, 1, sh.getLastRow() - r0 + 1, cols).getValues()
-      .map((r) => r.map((v) => (v instanceof Date ? { t: v.getTime() } : v)));
-  } catch (err) {
-    console.warn("Робоча таблиця " + key + " · " + sheetName + ": " + err.message);
-    return [];
-  }
-  try { const s = JSON.stringify(rows); if (s.length < 95000) cache_().put(ck, s, LV_TTL); } catch (e) {}
+  const book = key === "site" ? ss_() : key === "f4" && typeof twF4Book_ === "function" ? twF4Book_() : null;
+  const sh = book && book.getSheetByName(sheetName), r0 = firstRow || 2;
+  const rows = sh && sh.getLastRow() >= r0 ? sh.getRange(r0, 1, sh.getLastRow() - r0 + 1, cols).getValues()
+    .map((r) => r.map((v) => (v instanceof Date ? { t: v.getTime() } : v))) : [];
   return (memo_[ck] = rows);
 }
-// Скинути кеш читань (функція для редактора скрипта: «дані з робочих таблиць — негайно»)
+// Скинути пам'ять читань — застосунок одразу візьме свіжі дані
 function liveRefresh() {
-  const keys = [];
-  [["site", "Налаштування", 2], ["site", "Люди", 15], ["site", "Розклад", 13], ["site", "Дні народження", 3], ["f4", "Запити", 13], ["f4", "Заборонені дні", 3],
-   ["f4", "Причини", 1], ["lib", "Журнал", 5]].forEach(([k, n, c]) => keys.push("lv:" + k + ":" + n + ":" + c + ":2"));
-  ["I", "II", "III"].forEach((c) => keys.push("lv:site:Каденція " + c + ":" + LV_CAD_COLS + ":1"));
-  try { cache_().removeAll(keys); } catch (e) {}
+  Object.keys(memo_).forEach((k) => { if (/^lv/.test(k)) delete memo_[k]; });
   edgeDirty_();
-  Logger.log(lvOn_() ? "✅ Кеш скинуто — наступний знімок візьме свіжі дані з робочих таблиць" : "⚠️ Робочі таблиці не підключено: встав посилання в «Налаштування»");
 }
-// Перевірка підключення: запусти в редакторі скрипта
+// Перевірка, чи скрипт бачить таблиці сайту, ЗВІДКИ переносяться дані (Import.gs): запусти в редакторі скрипта
 function liveCheck() {
   const ids = lvIds_();
   Object.keys(LV_SET).forEach((k) => {
@@ -83,27 +61,22 @@ function liveCheck() {
   });
 }
 
-// --- налаштування робочого сайту (F4 у тесті, проміжок між F4)
-function lvSettings_() {
-  if (memo_.lvSet) return memo_.lvSet;
-  const out = {};
-  lvRows_("site", "Налаштування", 2).forEach((r) => { out[str_(r[0])] = r[1]; });
-  return (memo_.lvSet = out);
-}
+// --- налаштування застосунку (F4 у тесті, проміжок між F4, каденція)
+const lvSettings_ = () => settings_();
 const lvF4Test_ = () => { const v = lvSettings_()["F4 — режим тестування"]; return str_(v == null || v === "" ? "Так" : v) !== "Ні"; };
 const lvF4Gap_ = () => { const v = lvSettings_()["F4: мінімум днів між F4"]; return v === "" || v == null || isNaN(Number(v)) ? LV_F4.gap : Math.max(0, Math.floor(Number(v))); };
 
-// --- люди робочого сайту: ім'я → роль, бан F4
+// --- люди застосунку: ім'я → роль, адмін, бан F4 (аркуш «Люди», Code.gs)
 function lvPeople_() {
   if (memo_.lvPeople) return memo_.lvPeople;
-  const byName = {}, heads = [], mentors = [], students = [], left = [];
-  lvRows_("site", "Люди", 15).forEach((r) => {
-    const name = str_(r[0]);
+  const byName = {}, heads = [], mentors = [], students = [], left = [], sh = sheet_(SH_PEOPLE);
+  const n = sh ? sh.getLastRow() - 1 : 0;
+  (n > 0 ? sh.getRange(2, 1, n, P_HEAD.length).getValues() : []).forEach((r) => {
+    const name = str_(r[P_NAME - 1]);
     if (!name || byName[name]) return;
-    const role0 = str_(r[1]), role = [LV_ROLE.mentor, LV_ROLE.head, LV_ROLE.admin, LV_ROLE.left].indexOf(role0) >= 0 ? role0 : LV_ROLE.student;
-    const until = lvDate_(r[14]);
-    const ban = r[13] === true && (!(until instanceof Date) || until.getTime() > Date.now());
-    byName[name] = { role, f4ban: ban, f4banUntil: ban && until instanceof Date ? until : null };
+    const role = [LV_ROLE.mentor, LV_ROLE.head, LV_ROLE.left].indexOf(str_(r[P_ROLE - 1])) >= 0 ? str_(r[P_ROLE - 1]) : LV_ROLE.student;
+    const until = r[P_F4UNTIL - 1], ban = r[P_F4BAN - 1] === true && (!(until instanceof Date) || until.getTime() > Date.now());
+    byName[name] = { role: r[P_ADMIN - 1] === true && role === LV_ROLE.student ? LV_ROLE.admin : role, f4ban: ban, f4banUntil: ban && until instanceof Date ? until : null };
     if (name === LV_TEST_ACCOUNT) return;
     if (role === LV_ROLE.left) left.push(name);
     else (role === LV_ROLE.head ? heads : role === LV_ROLE.mentor ? mentors : students).push(name);
@@ -149,16 +122,10 @@ function lvSchedule_() {
   return { ok: true, today: lvDay_(now), from, to, days, markers: {}, at: "", f4 };
 }
 
-// --- F4: заявки з робочої «УАЛ · F4» (колонки як на сайті)
-// + тестові заявки з застосунку (Records.gs, тестова таблиця): test: true
+// --- F4: заявки з окремої таблиці F4 застосунку (Records.gs)
 function lvF4Rows_() {
   if (memo_.lvF4) return memo_.lvF4;
-  const st = [LV_F4.yes, LV_F4.no, LV_F4.cancel];
-  const live = lvRows_("f4", "Запити", 13).map((r, i) => ({
-    row: i + 2, id: str_(r[0]), name: str_(r[2]), date: lvDate_(r[3]), reason: str_(r[4]),
-    status: st.indexOf(str_(r[5])) >= 0 ? str_(r[5]) : LV_F4.wait, comment: str_(r[6]), report: str_(r[8]), reportAt: lvDate_(r[9]), test: false,
-  })).filter((r) => r.name && r.date instanceof Date);
-  return (memo_.lvF4 = live.concat(typeof twF4Rows_ === "function" ? twF4Rows_() : []));
+  return (memo_.lvF4 = typeof twF4Rows_ === "function" ? twF4Rows_() : []);
 }
 const lvIsTestF4_ = (r) => /^ТЕСТ(\s|·|$)/.test(r.comment.toUpperCase()) || r.name === LV_TEST_ACCOUNT;
 function lvF4Last_() {
@@ -199,7 +166,7 @@ function lvMyF4_(name) {
     cancelUntil: r.test && twCancelUntil_(r) ? twCancelUntil_(r).toISOString() : "",
   }));
 }
-// role — роль у РОБОЧИХ «Людях» (за іменем); якщо людини там немає — «Студент»
+// role — роль у «Людях» застосунку (за іменем); якщо людини там немає — «Студент»
 function lvF4_(name) {
   const p = lvPeople_().byName[name], role = p ? p.role : LV_ROLE.student, test = lvF4Test_();
   const allowed = !test || role === LV_ROLE.admin || role === LV_ROLE.mentor || role === LV_ROLE.head;
@@ -219,7 +186,7 @@ function lvBdays_() {
   return { ok: true, people };
 }
 
-// --- склад самоврядування з робочих аркушів «Каденція I/II/III» (розкладка та сама, що й тут)
+// --- склад самоврядування з аркушів «Каденція I/II/III» застосунку
 function lvCouncil_() {
   const grids = CADS.map((c) => { const v = lvRows_("site", "Каденція " + c, LV_CAD_COLS, 1); return v.length ? v : null; });
   const cell = (v, r, c) => ((v && v[r - 1]) || [])[c - 1];
@@ -256,7 +223,7 @@ function lvCouncil_() {
     });
     depts.push(...r3);
   });
-  // поточна каденція — як на робочому сайті (вручну або за датами з його «Налаштувань»)
+  // поточна каденція — вручну або за датами з «Налаштувань»
   const st = lvSettings_(), manual = str_(st["Поточна каденція"]).toUpperCase();
   let cur = CADS.indexOf(manual);
   if (cur < 0) {

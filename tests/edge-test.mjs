@@ -27,7 +27,7 @@ let res = await call("/all?token=" + fx.token + "&device=dev8", { headers: { Ori
 r = await res.json();
 ok(r.who === "ok" && r.login === fx.login && r.name === fx.name && r.data.home.ok && !calls.length && res.headers.get("X-Edge") === "hit", "відома сесія — відповідь зі знімка, без Apps Script");
 ok(r.data.schedule && r.data.schedule.ok && r.data.f4cal.ok && r.data.council.ok && r.data.f4.mine.length === 3 && r.data.members.ok, "розділи сайту — зі знімка (спільні й особисті)");
-ok(r.role === "Капітанка" && r.cad === "I" && r.pos.length === 2 && r.data.home.pos[0] === "Купка 2 · Капітанка", "посади й каденція — зі знімка");
+ok(r.role === "Капітанка" && r.kind === "Студент" && r.cad === "I" && r.pos.length === 2 && r.data.home.pos[0] === "Купка 2 · Капітанка", "посади й каденція — зі знімка");
 ok(res.headers.get("Access-Control-Allow-Origin") === "https://fixerhack.github.io", "CORS для застосунку");
 r = await (await call("/all?device=d")).json();
 ok(r.who === "none" && r.data.home.auth === false && !calls.length, "без входу — нічого");

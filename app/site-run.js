@@ -45,7 +45,8 @@ const UAL = (() => {
     data, fed, putData, birthdays,
     reset() { fresh = null; listeners.length = 0; },
     get token() { return App.token; }, get me() { return App.me ? App.me.name : ""; },
-    get role() { return App.me && App.me.admin ? "Адмін" : "Студент"; },
+    // роль для сторінок сайту: «Адмін» (галочка в «Людях») або роль з «Людей»: Студент / Ментор / Керівник осередку
+    get role() { const m = App.me; return !m ? "Студент" : m.admin ? "Адмін" : m.kind || "Студент"; },
     get device() { return App.device; }, get ua() { return App.ua; }, get type() { return App.type; },
     clearIdentity: noop, setIdentity: noop, logView: noop, checkBlock: noop, rememberName: noop, noticeSeen: noop,
     notices: () => [], maint: () => ({}), hidden: () => [], lastName: () => "",
