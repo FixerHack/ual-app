@@ -177,6 +177,7 @@ function setup() {
   if (!was || was === CADS[0] && !settings_().hasOwnProperty(SET_START(CADS[0]))) setSetting_(SET_CAD, CAD_AUTO);
   CADS.forEach((c) => { if (!settings_().hasOwnProperty(SET_START(c))) setSetting_(SET_START(c), "'" + CAD_DEFAULT_START[c]); });
   [SET_EDGE_URL, SET_EDGE_STATE].forEach((k) => { if (!settings_().hasOwnProperty(k)) setSetting_(k, ""); });
+  Object.keys(LV_SET).forEach((k) => { if (!settings_().hasOwnProperty(LV_SET[k])) setSetting_(LV_SET[k], ""); });   // Live.gs
   const cadRow = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 1).getValues().findIndex((r) => str_(r[0]) === SET_CAD) + 2;
   s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([CAD_AUTO].concat(CADS), true).setHelpText("авто — за датами старту нижче; I / II / III — вручну").build());
   s.setColumnWidth(1, 260); s.setColumnWidth(2, 420);
@@ -413,10 +414,10 @@ function profile_(rec) {
 }
 const whoJson_ = (rec) => (rec ? Object.assign({ who: "ok" }, profile_(rec)) : { who: "none" });
 
-// Дані застосунку (етап 3 додасть розділи: розклад, F4, бібліотека…)
+// Дані застосунку: «home» (хто ти) + розділи сайту з робочих таблиць (Live.gs, лише читання)
 function data_(rec) {
   if (!rec) return { home: { ok: false, auth: false } };
-  return { home: Object.assign({ ok: true }, profile_(rec)) };
+  return Object.assign({ home: Object.assign({ ok: true }, profile_(rec)) }, lvShared_(), lvPersonal_(rec.name));
 }
 
 // ============================================================================
@@ -428,6 +429,13 @@ function doGet(e) {
     const rec = who_(p.token), res = Object.assign({ ok: true, v: Date.now() }, whoJson_(rec));
     if (p.all) res.data = data_(rec);
     return json_(res);
+  }
+  // бібліотека (assets/library.js сайту): хто що взяв — лише тим, хто ввійшов
+  if (p.token) {
+    const rec = who_(p.token);
+    if (!rec) return json_({ ok: true, loans: {}, students: [], catalog: "" });
+    const pp = lvPeople_();
+    return json_({ ok: true, loans: lvLoans_(), students: pp.heads.concat(pp.mentors, pp.students), catalog: "" });
   }
   return json_({ ok: true, app: "ual-app", test: true });
 }
@@ -453,7 +461,9 @@ function doPost(e) {
     catch (err) { log_("Помилка", "", dev, type, err.message); return json_({ ok: false, error: "Помилка сервера, спробуй ще раз" }); }
     finally { lock.releaseLock(); }
   }
-  return json_({ ok: false, error: "Невідома дія" });
+  if (d.action === "view") return json_({ ok: true });
+  // Запис (F4, книжки) у тестовій версії — наступним кроком, і лише в тестову таблицю. У робочі таблиці — ніколи.
+  return json_({ ok: false, error: "У тестовій версії це поки не працює — подай F4 / запиши книжку на основному сайті" });
 }
 
 const BAD_LOGIN = "Невірний логін або пароль";
@@ -535,7 +545,9 @@ function edgeSnapshot_() {
   const t = people_(), pos = positions_(), sessions = {}, people = {};
   t.list.forEach((r) => { if (r.ok) { const p = pos.byName[r.name] || []; people[r.login] = { n: r.name, r: roleOf_(r, p), p: p.map(posText_), c: pos.cad, a: r.admin }; } });
   devices_().rows.forEach((d) => { if (people[d.login] && !stale_(d)) sessions[sha_(d.session)] = { l: d.login, d: d.dev }; });
-  return { v: Date.now(), sessions, people };
+  // розділи сайту: спільні — один раз, особисті (учасники, F4) — у кожної людини
+  t.list.forEach((r) => { if (people[r.login]) people[r.login].x = lvPersonal_(r.name); });
+  return { v: Date.now(), sessions, people, shared: lvShared_() };
 }
 function edgePush_(force) {
   const conf = edgeConf_();

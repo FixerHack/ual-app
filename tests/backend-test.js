@@ -13,7 +13,7 @@ ctx.UrlFetchApp = { fetch: (u, o) => { sent.push({ u, o }); return { getResponse
 const ss = new SS("УАЛ App · ТЕСТ"); ctx.__lib = ss;
 const RangeProto = Object.getPrototypeOf(ss.sheets[0].getRange(1, 1));
 ["merge", "setBackground", "setFontColor", "setFontSize", "setNote"].forEach((m) => { RangeProto[m] = function () { return this; }; });
-const c = M.load(fs.readFileSync(path.join(__dirname, "../backend/Code.gs"), "utf8"));
+const c = M.load(fs.readFileSync(path.join(__dirname, "../backend/Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Live.gs"), "utf8"));
 const out = (o) => JSON.parse(o.t);
 const post = (d) => out(c.doPost({ postData: { contents: JSON.stringify(Object.assign({ device: "dev1", ua: "Mac · Chrome" }, d)) } }));
 const get = (p) => out(c.doGet({ parameter: p }));
@@ -187,5 +187,75 @@ ns._set(nrow("Швидкий сервер: адреса"), 2, "https://evil.exam
 c.edgePush_(true);
 ok(sent[sent.length - 1].u === "https://ual-app-edge.test/snapshot" && /⚠️/.test(ns._get(nrow("Швидкий сервер: стан"), 2)), "адресу змінили в таблиці — знімок іде на стару, попередження");
 
-fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
+// --- Live.gs: дані з робочих таблиць — лише читання
+const mkLive = (name, id) => { const x = new SS(name); delete SS.all[x.id]; x.id = id; SS.all[id] = x; return x; };
+const LS = mkLive("УАЛ · Сайт", "LIVE_SITE_0123456789abcdef"), LF = mkLive("УАЛ · F4", "LIVE_F4_0123456789abcdefgh"), LB = mkLive("Бібліотека", "LIVE_LIB_0123456789abcdefg");
+const CDate = vm.runInContext("Date", c);   // дати з «таблиці» — того ж світу, що й скрипт (instanceof Date)
+const day = (n) => { const t = new Date(); return new CDate(t.getFullYear(), t.getMonth(), t.getDate() + n, 12); };
+const lp = LS.insertSheet("Люди");
+lp.appendRow(["Ім'я", "Роль"]); lp.appendRow(["Мельник Аріна", "Студент"]); lp.appendRow(["Ментор Приклад", "Ментор"]); lp.appendRow(["Тестовий акаунт", "Адмін"]);
+lp.appendRow(["Пішла Людина", "Пішов(ла) з УАЛ"]);
+const lr = LS.insertSheet("Розклад");
+lr.appendRow(["Дата", "Тип"]);
+lr.appendRow([day(0), "Назва дня", "", "", "День тесту"]);
+lr.appendRow([day(0), "Черговий ментор", "", "", "Ментор Приклад"]);
+lr.appendRow([day(0), "Пункт", "09:00", "10:00", "Сніданок", "", "", "Кухня", "", "", false, false, "Стежина"]);
+lr.appendRow([day(0), "Пункт", "11:00", "", "", "", "", "", "", "", false, true, "вручну"]);   // порожня назва — сховано
+lr.appendRow([day(-40), "Пункт", "09:00", "", "Давно", "", "", "", "", "", false, false, ""]);
+LS.insertSheet("Дні народження").appendRow(["ПІБ"]); LS.getSheetByName("Дні народження").appendRow(["Мельник Аріна", 5, 3]);
+LS.getSheetByName("Дні народження").appendRow(["Без Дати", "", ""]);
+LS.insertSheet("Налаштування").appendRow(["Параметр", "Значення"]); LS.getSheetByName("Налаштування").appendRow(["F4 — режим тестування", "Ні"]);
+const lk = LS.insertSheet("Каденція I");
+lk._set(4, 3, "Голова Приклад"); lk._set(5, 3, "Студадмін Приклад"); lk._set(3, 5, "Купка Вовки"); lk._set(4, 6, "Ментор Приклад"); lk._set(5, 6, "Мельник Аріна");
+lk._set(6, 6, "Учасник Один"); lk._set(24, 3, "Ментор Освіти"); lk._set(25, 3, "Голова Освіти"); lk._set(26, 3, "Працівник Освіти");
+const lq = LF.insertSheet("Запити");
+lq.appendRow(["ID"]);
+lq.appendRow(["a1", day(-1), "Мельник Аріна", day(1), "Сім'я", "Дозволено", "", "", "", "", "", "", ""]);
+lq.appendRow(["a2", day(-1), "Ментор Приклад", day(1), "Справи", "", "", "", "", "", "", "", ""]);
+lq.appendRow(["a3", day(-1), "Тестовий акаунт", day(2), "Тест", "Дозволено", "ТЕСТ", "", "", "", "", "", ""]);
+LF.insertSheet("Причини").appendRow(["Причина"]); LF.getSheetByName("Причини").appendRow(["Сім'я"]); LF.getSheetByName("Причини").appendRow(["Інше"]);
+LF.insertSheet("Заборонені дні").appendRow(["З"]); LF.getSheetByName("Заборонені дні").appendRow([day(3), "", "Вишкіл"]);
+const lj = LB.insertSheet("Журнал");
+lj.appendRow(["Дата"]); lj.appendRow([day(-5), "b1", "Книга", "Мельник Аріна", "Взято"]); lj.appendRow([day(-4), "b2", "Друга", "Мельник Аріна", "Взято"]);
+lj.appendRow([day(-3), "b2", "Друга", "Мельник Аріна", "Повернено"]);
+const before = JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells])));
+
+const lvDay = (d) => vm.runInContext("lvDay_", c)(d);
+ok(vm.runInContext("lvOn_()", c) === false && JSON.stringify(c.lvShared_()) === "{}", "без посилань на робочі таблиці — розділів немає, нічого не ламається");
+fresh(); c.setup();
+ok(nrow("Робоча таблиця «УАЛ · Сайт» (лише читання)") > 0 && nrow("Робоча таблиця «УАЛ · F4» (лише читання)") > 0, "setup додає рядки для посилань на робочі таблиці");
+ns._set(nrow("Робоча таблиця «УАЛ · Сайт» (лише читання)"), 2, "https://docs.google.com/spreadsheets/d/LIVE_SITE_0123456789abcdef/edit#gid=0");
+ns._set(nrow("Робоча таблиця «УАЛ · F4» (лише читання)"), 2, "LIVE_F4_0123456789abcdefgh");
+ns._set(nrow("Робоча таблиця «Бібліотека» (лише читання)"), 2, "https://docs.google.com/spreadsheets/d/LIVE_LIB_0123456789abcdefg/edit");
+fresh(); drop();
+const sh0 = c.lvShared_(), sc = sh0.schedule, k0 = lvDay(day(0));
+ok(sc.ok && sc.days[k0] && sc.days[k0].title === "День тесту" && sc.days[k0].items.length === 1 && sc.days[k0].items[0].loc === "Кухня", "розклад з аркуша «Розклад»: назва дня, пункти, сховане не видно");
+ok(sc.days[k0].duty[0].r === "Черговий ментор" && sc.days[k0].duty[0].p[0] === "Ментор Приклад" && !Object.values(sc.days).some((d) => d.items.some((i) => i.t === "Давно")), "чергові; старі дні не потрапляють");
+ok(sc.f4[lvDay(day(1))] && sc.f4[lvDay(day(1))].join() === "Мельник Аріна", "у розкладі — хто на F4 (лише дозволені)");
+const cal = sh0.f4cal.days[lvDay(day(1))];
+ok(cal.length === 2 && cal[0].s === "yes" && cal[1].s === "wait" && !sh0.f4cal.days[lvDay(day(2))], "F4-календар: дозволені й на розгляді; тестові — ні (F4 не в тесті)");
+ok(sh0.f4cal.closed.length === 1 && sh0.f4cal.closed[0].why === "Вишкіл", "заборонені дні F4");
+ok(sh0.bdays.people.length === 2 && sh0.bdays.people[0].d === 5 && sh0.bdays.people[1].d === 0, "дні народження");
+const cc = sh0.council, row = (role, where) => cc.rows.find((x) => x.role === role && x.where === where);
+ok(row("Голова РО", "").c[0][0] === "Голова Приклад" && row("Капітан", "Купка Вовки").c[0][0] === "Мельник Аріна" && row("Склад купки", "Купка Вовки").c[0][0] === "Учасник Один", "склад Ради й купок з робочих «Каденцій»");
+ok(cc.depts[0].c[0][0] === "Ментор Освіти" && cc.depts[1].c[0][0] === "Голова Освіти" && cc.depts[2].c[0][0] === "Працівник Освіти" && cc.depts[13].role === "Менеджер/ка департаменту", "департаменти: ментор, голова, працівники; в Експедицій — менеджер/ка");
+const pers = c.lvPersonal_("Мельник Аріна");
+ok(pers.members.students.indexOf("Мельник Аріна") >= 0 && pers.members.mentors[0] === "Ментор Приклад" && pers.members.left[0] === "Пішла Людина" && pers.members.students.indexOf("Тестовий акаунт") < 0, "учасники: студенти, ментори, пішли; без тестового акаунта");
+ok(pers.f4.allowed && pers.f4.mine.length === 1 && pers.f4.mine[0].status === "Дозволено" && pers.f4.reasons.join() === "Сім'я" && pers.f4.readonly, "F4: свої заявки й причини (лише перегляд)");
+const lib = get({ token: s9 });
+ok(lib.ok && lib.loans.b1 && lib.loans.b1.name === "Мельник Аріна" && !lib.loans.b2 && lib.students.length === 2, "бібліотека: хто що взяв — лише тим, хто ввійшов");
+ok(JSON.stringify(get({ token: "nope" }).loans) === "{}", "без входу — без імен у бібліотеці");
+const all = get({ all: "1", token: s9 });
+ok(all.data.schedule && all.data.schedule.ok && all.data.f4 && all.data.members && all.data.home.ok, "?all=1 віддає розділи сайту");
+ok(post({ action: "f4", token: s9 }).ok === false, "запис F4 у тестовій версії — поки ні (і не в робочі таблиці)");
+ok(JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells]))) === before, "робочі таблиці НЕ змінилися (лише читання)");
+const liveSrc = fs.readFileSync(path.join(__dirname, "../backend/Live.gs"), "utf8").replace(/\/\/.*$/gm, "");
+ok(!/\.(setValue|setValues|appendRow|insertSheet|deleteRow|deleteRows|clear|setName|deleteSheet|insertRow)/.test(liveSrc), "у Live.gs немає жодного методу запису");
+fresh(); drop();
+c.edgePush_(true);
+const snap2 = JSON.parse(sent[sent.length - 1].o.payload);
+ok(snap2.shared.schedule.ok && snap2.people["arina.m"].x.f4.mine.length === 1, "знімок для Worker'а: спільні розділи + особисті");
+fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap: snap2, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
+
+if (false) fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
 console.log(fails ? `\n❌ Провалено: ${fails}` : "\n✅ Усі тести бекенду пройдено");

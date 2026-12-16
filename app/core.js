@@ -88,7 +88,7 @@ const App = (() => {
   }
   const cachedData = () => { try { return JSON.parse(get("data") || "{}"); } catch (e) { return {}; } };
 
-  return { demo, device, get me() { return me; }, get token() { return token(); }, login, logout, refresh, cachedData, cleanLogin };
+  return { demo, device, ua, type, get me() { return me; }, get token() { return token(); }, login, logout, refresh, cachedData, cleanLogin };
 })();
 
 // ---------------------------------------------------------------------------

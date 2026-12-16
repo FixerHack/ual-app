@@ -1,4 +1,5 @@
 // Екрани застосунку. Маршрут — у хеші адреси: #login, #home, #s/<розділ>, #p/<сторінка>, #me.
+(() => {
 const $ = (id) => document.getElementById(id);
 const view = $("view");
 const SITE = (typeof UALAPP_CONFIG !== "undefined" && UALAPP_CONFIG.site) || "https://fixerhack.github.io/ual-infodb/";
@@ -10,28 +11,25 @@ const SECTIONS = [
   { id: "rozklad", t: "Розклад", ico: "🗓️", acc: "#3d8bfd", d: "Розклад дня й тижня: що, коли й хто черговий", pages: [["rozklad", "Розклад"]] },
   { id: "f4", t: "F4", ico: "📝", acc: "#e07a5f", d: "Заявка на вільний день, звіт і розклад F4", pages: [["f4", "Заявка на вільний день"], ["f4-rozklad", "Розклад F4"]] },
   { id: "timeline", t: "Таймлайн", ico: "📅", acc: "#f7aa3a", d: "Модулі року, вишколи, канікули та спорядження", pages: [["timeline", "Таймлайн року"], ["sporyadzhennia", "Спорядження на вишкіл"]] },
-  { id: "biblioteka", t: "Бібліотека", ico: "📚", acc: "#4fb8a8", d: "Книжки осередку: каталог, пошук і журнал", pages: [["biblioteka", "Каталог"]] },
+  { id: "biblioteka", t: "Бібліотека", ico: "📚", acc: "#4fb8a8", d: "Книжки осередку: каталог, пошук і журнал", pages: [["biblioteka", "Каталог"], ["knyha", "Книжка", 0, 1]] },
   { id: "navchannia", t: "Навчання", ico: "🎓", acc: "#8b86d9", d: "Стратегічні теми, кейси, книжки, карта влади",
-    pages: [["temy", "Стратегічні теми"], ["keysy", "Кейси"], ["knyzhky", "Книжки до прочитання"], ["derzhava/", "Як працює держава"]] },
-  { id: "genom", t: "«ГЕНОМ» Лідера", ico: "🧬", acc: "#d8a24a", d: "Десять генів особистого лідерства", pages: [["genom", "Усі гени"], ["gen-d", "D · Decision Making", 1]] },
+    pages: [["temy", "Стратегічні теми"], ["keysy", "Кейси"], ["knyzhky", "Книжки до прочитання"], ["derzhava/", "Як працює держава", 1]] },
+  { id: "genom", t: "«ГЕНОМ» Лідера", ico: "🧬", acc: "#d8a24a", d: "Десять генів особистого лідерства", pages: [["genom", "Усі гени"], ["gen-d", "D · Decision Making"]] },
   { id: "samovr", t: "Самоврядування", ico: "🏛️", acc: "#6c6fe0", d: "Рада осередку, капітани, департаменти, студадмін",
-    pages: [["samovryaduvannya", "Огляд", 1], ["sklad", "Склад і зала РО"], ["depy", "Склад департаментів"], ["model", "Освітня модель", 1], ["rada", "Рада осередку", 1],
-      ["kapitany", "Капітани", 1], ["departamenty", "Департаменти", 1], ["studadmin", "Студадмін і чергові", 1], ["porushennia", "Порушення правил", 1]] },
-  { id: "partnerstva", t: "Партнерства", ico: "🤝", acc: "#f08da0", d: "Як осередок шукає партнерів і співпрацює", pages: [["partnerstva", "Партнерства", 1]] },
+    pages: [["samovryaduvannya", "Огляд"], ["sklad", "Склад і зала РО"], ["depy", "Склад департаментів"], ["model", "Освітня модель"], ["rada", "Рада осередку"],
+      ["kapitany", "Капітани"], ["departamenty", "Департаменти"], ["studadmin", "Студадмін і чергові"], ["porushennia", "Порушення правил"]] },
+  { id: "partnerstva", t: "Партнерства", ico: "🤝", acc: "#f08da0", d: "Як осередок шукає партнерів і співпрацює", pages: [["partnerstva", "Партнерства"]] },
   { id: "uchasnyky", t: "Учасники", ico: "👥", acc: "#5b8def", d: "Студенти й ментори осередку", pages: [["uchasnyky", "Учасники УАЛ"]] },
   { id: "dn", t: "Дні народження", ico: "🎂", acc: "#c9d52a", d: "Календар днів народження осередку", pages: [["dni-narodzhennia", "Дні народження"]] },
 ];
+// [slug, назва, ext (1 — лише на сайті: окремий інтерактив), hidden (1 — не в списку розділу)]
 const PAGES = {};
-SECTIONS.forEach((s) => s.pages.forEach(([slug, t, inApp]) => { PAGES[slug] = { slug, t, inApp: !!inApp, sec: s }; }));
-const inApp = (s) => s.pages.some((p) => p[2]);
-// Сторінки сайту, які без входу на САЙТІ показують «Такої сторінки немає» (вхід у застосунку сайт не бачить) —
-// посилання на них не даємо, лише «скоро»: вони з'являться в застосунку на етапі 3
-const SITE_LOGIN = ["rozklad", "uchasnyky", "dni-narodzhennia"];
-const soonOnly = (s) => s.pages.every(([slug]) => SITE_LOGIN.includes(slug));
+SECTIONS.forEach((s) => s.pages.forEach(([slug, t, ext]) => { PAGES[slug] = { slug, t, inApp: !ext, sec: s }; }));
+const shown = (s) => s.pages.filter((p) => !p[3]);
 const siteUrl = (slug) => new URL(slug, SITE).href;
 
 // «Зараз триває» — модуль року за місяцем (як на головній сайту)
-const MODULES = { 8: [1, "Становлення", "m1"], 9: [1, "Становлення", "m1"], 10: [2, "Воїн", "m2"], 11: [2, "Воїн", "m2"], 0: [3, "Дослідник", "m3"],
+const NOW_MODULES = { 8: [1, "Становлення", "m1"], 9: [1, "Становлення", "m1"], 10: [2, "Воїн", "m2"], 11: [2, "Воїн", "m2"], 0: [3, "Дослідник", "m3"],
   1: [3, "Дослідник", "m3"], 2: [3, "Дослідник", "m3"], 3: [4, "Мандрівник", "m4"], 4: [4, "Мандрівник", "m4"], 5: [4, "Мандрівник", "m4"] };
 
 const initials = (n) => String(n || "").split(" ").slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
@@ -50,7 +48,9 @@ function route() {
   const h = location.hash.slice(1);
   scrollTo(0, 0);
   if (h.startsWith("s/")) return showSection(h.slice(2));
-  if (h.startsWith("p/")) return showPage(decodeURIComponent(h.slice(2)));
+  if (!h.startsWith("p/") && location.search) history.replaceState(null, "", location.pathname + location.hash);
+  if (h.startsWith("p/")) { const [slug, q] = decodeURIComponent(h.slice(2)).split("?"); return showPage(slug, q || ""); }
+  SiteRun.stop();
   if (h === "me") return showMe();
   return showHome();
 }
@@ -96,18 +96,14 @@ function showLogin(error, typed) {
 }
 
 // --- Головна: привітання, посади, плитки розділів по 2 в ряд ---
-const tile = (s) => {
-  const body = `<span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p>`;
-  if (soonOnly(s)) return `<div class="cat off" style="--acc:${s.acc}">${body}<span class="soon">скоро</span></div>`;
-  return `<a class="cat" href="${s.pages.length > 1 ? "#s/" + s.id : "#p/" + s.pages[0][0]}" style="--acc:${s.acc}">${body}
-    ${inApp(s) ? "" : `<span class="soon">на сайті</span>`}</a>`;
-};
+const tile = (s) => `<a class="cat" href="${shown(s).length > 1 ? "#s/" + s.id : "#p/" + s.pages[0][0]}" style="--acc:${s.acc}">
+    <span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p></a>`;
 
 async function showHome() {
   document.title = "УАЛ · ТЕСТ";
   header();
   const draw = (state) => {
-    const me = App.me || {}, mod = MODULES[new Date().getMonth()];
+    const me = App.me || {}, mod = NOW_MODULES[new Date().getMonth()];
     view.innerHTML = `<section class="home-hero">
         <span class="eyebrow">${esc(me.role || "Учасник")}${me.cad ? " · каденція " + esc(me.cad) : ""}</span>
         <h1>Привіт, <span>${esc(firstName(me.name))}</span>!</h1>
@@ -134,20 +130,19 @@ function showSection(id) {
   view.innerHTML = `<section class="home-hero sec-hero" style="--acc:${s.acc}">
       <span class="cat-ico big" aria-hidden="true">${s.ico}</span>
       <h1>${esc(s.t)}</h1><p class="lead">${esc(s.d)}</p></section>
-    <section><div class="pages">${s.pages.map(([slug, t, inA]) => SITE_LOGIN.includes(slug)
-      ? `<div class="page-row off" style="--acc:${s.acc}"><b>${esc(t)}</b><small>скоро</small></div>`
-      : inA
+    <section><div class="pages">${shown(s).map(([slug, t, ext]) => !ext
       ? `<a class="page-row" href="#p/${encodeURIComponent(slug)}" style="--acc:${s.acc}"><b>${esc(t)}</b><span aria-hidden="true">→</span></a>`
-      : `<a class="page-row ext" href="${esc(siteUrl(slug))}" target="_blank" rel="noopener" style="--acc:${s.acc}"><b>${esc(t)}</b><small>на сайті ↗</small></a>`).join("")}</div>
-    <p class="note">Сторінки «на сайті» поки відкриваються на основному сайті — їх перенесемо в застосунок наступним етапом.</p></section>`;
+      : `<a class="page-row ext" href="${esc(siteUrl(slug))}" target="_blank" rel="noopener" style="--acc:${s.acc}"><b>${esc(t)}</b><small>на сайті ↗</small></a>`).join("")}</div></section>`;
 }
 
-// --- Сторінка з текстом: беремо <main> зі сторінки сайту (без скриптів), посилання між сторінками — всередині застосунку ---
+// --- Сторінка сайту: <main> і скрипти сторінки беремо з робочого сайту (лише читання), дані дає UAL (site-run.js).
+// Посилання між сторінками — всередині застосунку; ?параметри сторінки (knyha?id=…) кладемо в адресу застосунку.
 const pageCache = {};
-async function showPage(slug) {
+async function showPage(slug, query) {
   const p = PAGES[slug];
-  if (!p || SITE_LOGIN.includes(slug)) { location.hash = "#home"; return; }
+  if (!p) { location.hash = "#home"; return; }
   if (!p.inApp) { window.open(siteUrl(slug), "_blank", "noopener"); history.back(); return; }
+  const want = location.hash;
   document.title = "УАЛ · " + p.t;
   header(p.sec.t);
   view.innerHTML = `<p class="muted loading">Завантажуємо…</p>`;
@@ -162,23 +157,46 @@ async function showPage(slug) {
       return;
     }
   }
-  if (location.hash.slice(1) !== "p/" + encodeURIComponent(slug) && location.hash.slice(1) !== "p/" + slug) return;
+  if (location.hash !== want) return;
+  history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + location.hash);
   const doc = new DOMParser().parseFromString(html, "text/html");
   const main = doc.querySelector("main");
   if (!main) { view.innerHTML = `<div class="warn">Сторінка порожня.</div>`; return; }
-  main.querySelectorAll("script, iframe, object, embed, form").forEach((x) => x.remove());
+  main.querySelectorAll("script, iframe, object, embed").forEach((x) => x.remove());
   main.querySelectorAll("*").forEach((el) => [...el.attributes].forEach((a) => { if (/^on/i.test(a.name)) el.removeAttribute(a.name); }));
-  main.querySelectorAll("a[href]").forEach((a) => {
+  fixLinks(main);
+  fixImgs(main);
+  view.innerHTML = `<div class="site-page">${main.innerHTML}</div>
+    <p class="sk-more"><a href="${shown(p.sec).length > 1 ? "#s/" + p.sec.id : "#home"}">← ${esc(shown(p.sec).length > 1 ? p.sec.t : "Головна")}</a></p>`;
+  UAL.reset();
+  await SiteRun.run(doc, siteUrl(slug));
+  App.refresh().then((r) => UAL.fed(r && r.data ? r.data : App.cachedData()));
+}
+// Посилання сторінок сайту: свої сторінки → #p/…, головна → #home, решта — у новій вкладці
+function fixLinks(root) {
+  root.querySelectorAll("a[href]").forEach((a) => {
     const href = a.getAttribute("href");
-    if (/^(#|mailto:|tel:)/.test(href)) return;
+    if (/^(#|mailto:|tel:|javascript:)/i.test(href)) return;
     const u = new URL(href, SITE), path = u.pathname.replace(/^.*\/ual-infodb\//, "").replace(/\.html$/, "");
-    if (u.origin === new URL(SITE).origin && PAGES[path] && PAGES[path].inApp) a.setAttribute("href", "#p/" + path + (u.hash ? "" : ""));
+    const mine = u.origin === new URL(SITE).origin && u.pathname.indexOf("/ual-infodb/") === 0;
+    if (mine && (path === "" || path === "index")) a.setAttribute("href", "#home");
+    else if (mine && PAGES[path] && PAGES[path].inApp) a.setAttribute("href", "#p/" + path + (u.search || ""));
     else { a.setAttribute("href", u.href); a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener"); }
   });
-  main.querySelectorAll("[src]").forEach((el) => el.setAttribute("src", new URL(el.getAttribute("src"), SITE).href));
-  view.innerHTML = `<div class="site-page">${main.innerHTML}</div>
-    <p class="sk-more"><a href="#s/${p.sec.id}">← ${esc(p.sec.t)}</a></p>`;
 }
+// Картинки сторінок сайту з відносними адресами (обкладинки assets/…) — з сайту, не з застосунку
+function fixImgs(root) {
+  root.querySelectorAll("img[src]").forEach((im) => {
+    const v = im.getAttribute("src");
+    if (!/^(https?:|data:|blob:|\/\/)/i.test(v)) im.setAttribute("src", new URL(v, SITE).href);
+  });
+}
+// Сторінки сайту дописують посилання й картинки самі (картки книжок тощо) — виправляємо й ці, на льоту
+new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
+  if (n.nodeType !== 1 || !n.closest || !n.closest(".site-page")) return;
+  const root = n.parentNode || n;
+  fixLinks(root); fixImgs(root);
+}))).observe(document.getElementById("view"), { childList: true, subtree: true });
 
 // --- Профіль ---
 function showMe() {
@@ -200,3 +218,4 @@ if ("serviceWorker" in navigator && (location.protocol === "https:" || location.
   navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
 }
 route();
+})();

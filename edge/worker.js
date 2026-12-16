@@ -100,7 +100,9 @@ async function all(url, req, env) {
   const person = sess && s.people[sess.l];
   if (!person) return proxy(url, req, env, "session");
   const prof = { login: sess.l, name: person.n, role: person.r, admin: !!person.a, cad: person.c || "", pos: Array.isArray(person.p) ? person.p : [] };
-  return json(Object.assign({ ok: true, who: "ok", v: s.v, edge: true, data: { home: Object.assign({ ok: true }, prof) } }, prof), req, env, { "X-Edge": how });
+  // розділи сайту: спільні (розклад, F4-календар, дні народження, склад) + особисті (учасники, свої F4)
+  const data = Object.assign({}, s.shared || {}, person.x || {}, { home: Object.assign({ ok: true }, prof) });
+  return json(Object.assign({ ok: true, who: "ok", v: s.v, edge: true, data }, prof), req, env, { "X-Edge": how });
 }
 
 async function putSnapshot(req, env) {
