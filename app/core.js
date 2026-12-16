@@ -63,6 +63,7 @@ const App = (() => {
     return r;
   }
   async function logout() {
+    await pushOff().catch(() => {});
     const t = token();
     forget();
     if (t) await post({ action: "logout", token: t });
@@ -88,7 +89,45 @@ const App = (() => {
   }
   const cachedData = () => { try { return JSON.parse(get("data") || "{}"); } catch (e) { return {}; } };
 
-  return { demo, device, ua, type, get me() { return me; }, get token() { return token(); }, login, logout, refresh, cachedData, cleanLogin };
+  // --- Push-сповіщення: підписка пристрою (дозвіл — лише після натискання кнопки)
+  const VAPID = (typeof UALAPP_CONFIG !== "undefined" && UALAPP_CONFIG.vapid) || "";
+  const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && !!VAPID && !!EDGE;
+  const keyBytes = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+  async function pushState() {
+    if (!pushSupported()) return "unsupported";
+    if (Notification.permission === "denied") return "denied";
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    return sub && Notification.permission === "granted" ? "on" : "off";
+  }
+  async function pushOn() {
+    if (!pushSupported()) return { ok: false, error: "Цей телефон / браузер не підтримує сповіщення" };
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted") return { ok: false, error: "Сповіщення заборонено — дозволь їх у налаштуваннях телефона для «УАЛ ТЕСТ»" };
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID) });
+    try {
+      const r = await (await fetch(EDGE + "/push/subscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token(), sub: sub.toJSON() }) })).json();
+      if (!r.ok) return r;
+    } catch (e) { return OFFLINE; }
+    set("push", "1");
+    return { ok: true };
+  }
+  async function pushOff() {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    if (sub) {
+      try { await fetch(EDGE + "/push/unsubscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: token(), endpoint: sub.endpoint }) }); } catch (e) {}
+      await sub.unsubscribe().catch(() => {});
+    }
+    set("push", "");
+    return { ok: true };
+  }
+  // Підписка жива, але сервер міг її забути (новий вхід, новий Worker) — тихо оновлюємо раз за запуск
+  async function pushRefresh() { if ((await pushState()) === "on") pushOn().catch(() => {}); }
+
+  return { demo, device, ua, type, get me() { return me; }, get token() { return token(); }, login, logout, refresh, cachedData, cleanLogin, post, pushState, pushOn, pushOff, pushRefresh };
 })();
 
 // ---------------------------------------------------------------------------

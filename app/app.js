@@ -9,7 +9,8 @@ const SITE = (typeof UALAPP_CONFIG !== "undefined" && UALAPP_CONFIG.site) || "ht
 // Решта поки відкривається на сайті: їм потрібні дані з таблиць — переносимо на етапі 3.
 const SECTIONS = [
   { id: "rozklad", t: "Розклад", ico: "🗓️", acc: "#3d8bfd", d: "Розклад дня й тижня: що, коли й хто черговий", pages: [["rozklad", "Розклад"]] },
-  { id: "f4", t: "F4", ico: "📝", acc: "#e07a5f", d: "Заявка на вільний день, звіт і розклад F4", pages: [["f4", "Заявка на вільний день"], ["f4-rozklad", "Розклад F4"]] },
+  // F4 — лише на основному сайті (своя таблиця, свої люди): у застосунку тільки посилання туди
+  { id: "f4", t: "F4", ico: "📝", acc: "#e07a5f", d: "Заявка на вільний день і розклад F4 — на основному сайті", pages: [["f4", "Заявка на вільний день", 1], ["f4-rozklad", "Розклад F4", 1]] },
   { id: "timeline", t: "Таймлайн", ico: "📅", acc: "#f7aa3a", d: "Модулі року, вишколи, канікули та спорядження", pages: [["timeline", "Таймлайн року"], ["sporyadzhennia", "Спорядження на вишкіл"]] },
   { id: "biblioteka", t: "Бібліотека", ico: "📚", acc: "#4fb8a8", d: "Книжки осередку: каталог, пошук і журнал", pages: [["biblioteka", "Каталог"], ["knyha", "Книжка", 0, 1]] },
   { id: "navchannia", t: "Навчання", ico: "🎓", acc: "#8b86d9", d: "Стратегічні теми, кейси, книжки, карта влади",
@@ -27,6 +28,7 @@ const PAGES = {};
 SECTIONS.forEach((s) => s.pages.forEach(([slug, t, ext]) => { PAGES[slug] = { slug, t, inApp: !ext, sec: s }; }));
 const shown = (s) => s.pages.filter((p) => !p[3]);
 const siteUrl = (slug) => new URL(slug, SITE).href;
+const extUrl = (slug) => siteUrl(/\/$/.test(slug) ? slug : slug + ".html");   // сторінка, що відкривається на сайті
 
 // «Зараз триває» — модуль року за місяцем (як на головній сайту)
 const NOW_MODULES = { 8: [1, "Становлення", "m1"], 9: [1, "Становлення", "m1"], 10: [2, "Воїн", "m2"], 11: [2, "Воїн", "m2"], 0: [3, "Дослідник", "m3"],
@@ -53,6 +55,7 @@ function route() {
   if (h.startsWith("p/")) { const [slug, q] = decodeURIComponent(h.slice(2)).split("?"); return showPage(slug, q || ""); }
   SiteRun.stop();
   if (h === "me") return showMe();
+  if (h.startsWith("zbirka/")) { const [id, go] = h.slice(7).split("/"); showHome(); return urgent({ id: decodeURIComponent(id), go: go === "go" }); }
   return showHome();
 }
 window.addEventListener("hashchange", route);
@@ -141,14 +144,87 @@ async function showHome() {
       </section>
       ${(me.pos || []).length ? `<section><div class="section-title"><span class="num">01</span><h2>Де ти зараз</h2></div>
         <ul class="pos" aria-label="Твої посади">${me.pos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></section>` : ""}
+      <div id="push-card"></div>
       <section><div class="section-title"><span class="num">${(me.pos || []).length ? "02" : "01"}</span><h2>Розділи</h2></div>
         <div class="cats">${SECTIONS.map(tile).join("")}</div></section>`;
   };
   draw();
+  pushCard();
   const r = await App.refresh();
   if (r.who === "none") { location.hash = "#login"; return showLogin("Сесія завершилась — увійди знову"); }
-  if (location.hash.slice(1) === "home" || !location.hash) draw(r);
+  if (location.hash.slice(1) === "home" || !location.hash) { draw(r); pushCard(); }
 }
+
+// --- Сповіщення: картка на головній, доки не ввімкнено
+async function pushCard() {
+  const box = $("push-card");
+  if (!box) return;
+  const st = await App.pushState();
+  if (st === "on" || st === "unsupported") { box.innerHTML = ""; return; }
+  box.innerHTML = `<section class="card push-card">
+      <span class="cat-ico" aria-hidden="true">🔔</span>
+      <div><b>Увімкни сповіщення</b><small>${st === "denied" ? "Сповіщення заборонено. Дозволь їх у налаштуваннях телефона: Налаштування → Сповіщення → УАЛ ТЕСТ." : "Нагадування про лекції, повідомлення від менторів і загальна збірка."}</small></div>
+      ${st === "denied" ? "" : `<button class="btn" type="button" id="push-on">Увімкнути</button>`}
+    </section>`;
+  const b = $("push-on");
+  if (b) b.addEventListener("click", async () => {
+    busy(b, true, "Вмикаємо…");
+    const r = await App.pushOn();
+    busy(b, false);
+    if (!r.ok) { box.insertAdjacentHTML("beforeend", warn(r.error)); return; }
+    box.innerHTML = `<div class="note ok-note">✅ Сповіщення ввімкнено</div>`;
+  });
+}
+
+// --- Загальна збірка: тривожний екран зі звуком і кнопкою «Я йду»
+let alarm = null;
+function siren(on) {
+  if (alarm) { alarm.stop(); alarm = null; }
+  if (!on) return;
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)(), o = ac.createOscillator(), g = ac.createGain();
+    o.type = "square"; g.gain.value = 0.12; o.connect(g); g.connect(ac.destination);
+    let hi = false;
+    const t = setInterval(() => { hi = !hi; o.frequency.setValueAtTime(hi ? 880 : 660, ac.currentTime); }, 350);
+    o.start();
+    const stopAt = setTimeout(() => siren(false), 12000);
+    alarm = { stop() { clearInterval(t); clearTimeout(stopAt); try { o.stop(); ac.close(); } catch (e) {} } };
+    if (ac.state === "suspended") ac.resume().catch(() => {});
+  } catch (e) {}
+  try { const u = new SpeechSynthesisUtterance("Увага! Загальна збірка!"); u.lang = "uk-UA"; speechSynthesis.speak(u); } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 800]);
+}
+async function ackZbirka(id, btn) {
+  if (btn) busy(btn, true, "Надсилаємо…");
+  const r = await App.post({ action: "ack", token: App.token, id });
+  if (btn) busy(btn, false);
+  return r;
+}
+async function urgent(m) {
+  document.querySelector(".zbirka")?.remove();
+  const el = document.createElement("div");
+  el.className = "zbirka"; el.setAttribute("role", "alertdialog"); el.setAttribute("aria-label", "Загальна збірка");
+  el.innerHTML = `<div class="zb-in"><div class="zb-ico" aria-hidden="true">🚨</div><h1>${esc(m.title || "Загальна збірка")}</h1>
+    ${m.body ? `<p>${esc(m.body)}</p>` : ""}<button class="btn zb-go" type="button">Я йду</button>
+    <button class="btn ghost zb-sound" type="button">🔊 Звук</button><div class="zb-msg"></div></div>`;
+  document.body.appendChild(el);
+  siren(true);
+  const msg = el.querySelector(".zb-msg"), go = el.querySelector(".zb-go");
+  el.querySelector(".zb-sound").addEventListener("click", () => siren(true));
+  const done = async () => {
+    siren(false);
+    const r = await ackZbirka(m.id, go);
+    if (r && r.ok) { msg.textContent = "✅ Ментори бачать, що ти йдеш"; setTimeout(() => { el.remove(); if (location.hash.indexOf("#zbirka") === 0) location.hash = "#home"; }, 1500); }
+    else msg.textContent = "⚠️ " + ((r && r.error) || "Не вдалося — спробуй ще раз");
+  };
+  go.addEventListener("click", done);
+  if (m.go) done();
+}
+if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
+  const d = e.data || {};
+  if (d.type === "urgent") urgent(d);
+  if (d.type === "go" && d.url) location.href = d.url;
+});
 
 // --- Розділ: список сторінок ---
 function showSection(id) {
@@ -161,7 +237,7 @@ function showSection(id) {
       <h1>${esc(s.t)}</h1><p class="lead">${esc(s.d)}</p></section>
     <section><div class="pages">${shown(s).map(([slug, t, ext]) => !ext
       ? `<a class="page-row" href="#p/${encodeURIComponent(slug)}" style="--acc:${s.acc}"><b>${esc(t)}</b><span aria-hidden="true">→</span></a>`
-      : `<a class="page-row ext" href="${esc(siteUrl(slug))}" target="_blank" rel="noopener" style="--acc:${s.acc}"><b>${esc(t)}</b><small>на сайті ↗</small></a>`).join("")}</div></section>`;
+      : `<a class="page-row ext" href="${esc(extUrl(slug))}" target="_blank" rel="noopener" style="--acc:${s.acc}"><b>${esc(t)}</b><small>на сайті ↗</small></a>`).join("")}</div></section>`;
 }
 
 // --- Сторінка сайту: <main> і скрипти сторінки беремо з робочого сайту (лише читання), дані дає UAL (site-run.js).
@@ -170,7 +246,7 @@ const pageCache = {};
 async function showPage(slug, query) {
   const p = PAGES[slug];
   if (!p) { location.hash = "#home"; return; }
-  if (!p.inApp) { window.open(siteUrl(slug), "_blank", "noopener"); history.back(); return; }
+  if (!p.inApp) { window.open(extUrl(slug), "_blank", "noopener"); location.replace("#home"); return; }
   const want = location.hash;
   document.title = "УАЛ · " + p.t;
   header(p.sec.t);
@@ -237,12 +313,23 @@ function showMe() {
       <div class="me-top"><span class="ava">${esc(initials(me.name))}</span><div><b>${esc(me.name || "")}</b>
         <small>логін ${esc(me.login || "")}${me.cad ? " · каденція " + esc(me.cad) : ""}${me.admin ? " · адмін" : ""}</small></div></div>
       ${(me.pos || []).length ? `<ul class="pos">${me.pos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="pos-empty">У поточній каденції посад немає.</p>`}
+      <div class="out-row"><small>🔔 Сповіщення на цьому пристрої: <b id="pst">…</b></small><button class="btn ghost" type="button" id="ptog" hidden></button></div>
       <div class="out-row"><small>Цей пристрій: ${esc(App.device.slice(0, 6))}…</small><button class="btn ghost" type="button" id="out">Вийти</button></div>
     </section>`;
+  (async () => {
+    const st = await App.pushState(), t = $("ptog"), lab = { on: "увімкнено", off: "вимкнено", denied: "заборонено в налаштуваннях телефона", unsupported: "не підтримуються" };
+    if (!$("pst")) return;
+    $("pst").textContent = lab[st];
+    if (st === "on" || st === "off") {
+      t.hidden = false; t.textContent = st === "on" ? "Вимкнути" : "Увімкнути";
+      t.addEventListener("click", async () => { busy(t, true, "…"); const r = st === "on" ? await App.pushOff() : await App.pushOn(); busy(t, false); if (!r.ok) t.insertAdjacentHTML("afterend", warn(r.error)); else showMe(); });
+    }
+  })();
   $("out").addEventListener("click", async (e) => { busy(e.target, true, "Виходимо…"); await App.logout(); location.hash = "#login"; route(); });
 }
 
 // Service worker — лише в межах папки застосунку (scope ./), не для робочого сайту
+if (App.token && !Install.must) App.pushRefresh().catch(() => {});
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
   navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
 }

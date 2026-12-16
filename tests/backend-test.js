@@ -14,7 +14,8 @@ const ss = new SS("УАЛ App · ТЕСТ"); ctx.__lib = ss;
 const RangeProto = Object.getPrototypeOf(ss.sheets[0].getRange(1, 1));
 ["merge", "setBackground", "setFontColor", "setFontSize", "setNote"].forEach((m) => { RangeProto[m] = function () { return this; }; });
 const c = M.load(fs.readFileSync(path.join(__dirname, "../backend/Code.gs"), "utf8") + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Live.gs"), "utf8")
-  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Records.gs"), "utf8"));
+  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Records.gs"), "utf8")
+  + "\n" + fs.readFileSync(path.join(__dirname, "../backend/Push.gs"), "utf8"));
 const out = (o) => JSON.parse(o.t);
 const post = (d) => out(c.doPost({ postData: { contents: JSON.stringify(Object.assign({ device: "dev1", ua: "Mac · Chrome" }, d)) } }));
 const get = (p) => out(c.doGet({ parameter: p }));
@@ -224,57 +225,30 @@ const before = JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.n
 const lvDay = (d) => vm.runInContext("lvDay_", c)(d);
 ok(vm.runInContext("lvOn_()", c) === false && JSON.stringify(c.lvShared_()) === "{}", "без посилань на робочі таблиці — розділів немає, нічого не ламається");
 fresh(); c.setup();
-ok(nrow("Робоча таблиця «УАЛ · Сайт» (лише читання)") > 0 && nrow("Робоча таблиця «УАЛ · F4» (лише читання)") > 0, "setup додає рядки для посилань на робочі таблиці");
+ok(nrow("Робоча таблиця «УАЛ · Сайт» (лише читання)") > 0 && nrow("Робоча таблиця «УАЛ · F4» (лише читання)") <= 0, "setup додає рядки для посилань на робочі таблиці (сайт, бібліотека; F4 — ні)");
 ns._set(nrow("Робоча таблиця «УАЛ · Сайт» (лише читання)"), 2, "https://docs.google.com/spreadsheets/d/LIVE_SITE_0123456789abcdef/edit#gid=0");
-ns._set(nrow("Робоча таблиця «УАЛ · F4» (лише читання)"), 2, "LIVE_F4_0123456789abcdefgh");
 ns._set(nrow("Робоча таблиця «Бібліотека» (лише читання)"), 2, "https://docs.google.com/spreadsheets/d/LIVE_LIB_0123456789abcdefg/edit");
 fresh(); drop();
 const sh0 = c.lvShared_(), sc = sh0.schedule, k0 = lvDay(day(0));
 ok(sc.ok && sc.days[k0] && sc.days[k0].title === "День тесту" && sc.days[k0].items.length === 1 && sc.days[k0].items[0].loc === "Кухня", "розклад з аркуша «Розклад»: назва дня, пункти, сховане не видно");
 ok(sc.days[k0].duty[0].r === "Черговий ментор" && sc.days[k0].duty[0].p[0] === "Ментор Приклад" && !Object.values(sc.days).some((d) => d.items.some((i) => i.t === "Давно")), "чергові; старі дні не потрапляють");
-ok(sc.f4[lvDay(day(1))] && sc.f4[lvDay(day(1))].join() === "Мельник Аріна", "у розкладі — хто на F4 (лише дозволені)");
-const cal = sh0.f4cal.days[lvDay(day(1))];
-ok(cal.length === 2 && cal[0].s === "yes" && cal[1].s === "wait" && !sh0.f4cal.days[lvDay(day(2))], "F4-календар: дозволені й на розгляді; тестові — ні (F4 не в тесті)");
-ok(sh0.f4cal.closed.length === 1 && sh0.f4cal.closed[0].why === "Вишкіл", "заборонені дні F4");
+ok(JSON.stringify(sc.f4) === "{}" && !sh0.f4cal, "F4 у застосунку немає: ні календаря, ні «хто на F4» у розкладі");
 ok(sh0.bdays.people.length === 2 && sh0.bdays.people[0].d === 5 && sh0.bdays.people[1].d === 0, "дні народження");
 const cc = sh0.council, row = (role, where) => cc.rows.find((x) => x.role === role && x.where === where);
 ok(row("Голова РО", "").c[0][0] === "Голова Приклад" && row("Капітан", "Купка Вовки").c[0][0] === "Мельник Аріна" && row("Склад купки", "Купка Вовки").c[0][0] === "Учасник Один", "склад Ради й купок з робочих «Каденцій»");
 ok(cc.depts[0].c[0][0] === "Ментор Освіти" && cc.depts[1].c[0][0] === "Голова Освіти" && cc.depts[2].c[0][0] === "Працівник Освіти" && cc.depts[13].role === "Менеджер/ка департаменту", "департаменти: ментор, голова, працівники; в Експедицій — менеджер/ка");
 const pers = c.lvPersonal_("Мельник Аріна");
 ok(pers.members.students.indexOf("Мельник Аріна") >= 0 && pers.members.mentors[0] === "Ментор Приклад" && pers.members.left[0] === "Пішла Людина" && pers.members.students.indexOf("Тестовий акаунт") < 0, "учасники: студенти, ментори, пішли; без тестового акаунта");
-ok(pers.f4.allowed && pers.f4.mine.length === 1 && pers.f4.mine[0].status === "Дозволено" && pers.f4.reasons.join() === "Сім'я" && pers.f4.mine[0].cancelUntil === "", "F4: свої заявки й причини; робочі — без скасування");
+ok(!pers.f4, "особистих F4 немає");
 const lib = get({ token: s9 });
 ok(lib.ok && lib.loans.b1 && lib.loans.b1.name === "Мельник Аріна" && !lib.loans.b2 && lib.students.length === 2, "бібліотека: хто що взяв — лише тим, хто ввійшов");
 ok(JSON.stringify(get({ token: "nope" }).loans) === "{}", "без входу — без імен у бібліотеці");
 const all = get({ all: "1", token: s9 });
-ok(all.data.schedule && all.data.schedule.ok && all.data.f4 && all.data.members && all.data.home.ok, "?all=1 віддає розділи сайту");
-// --- Records.gs: запис F4 і книжок — лише в тестову таблицю
-const TF = ss.getSheetByName("F4 · заявки (тест)"), TL = ss.getSheetByName("Книжки · журнал (тест)");
-ok(TF && TL, "setup створює тестові аркуші для F4 і книжок");
-const f4 = (o) => { fresh(); return post(Object.assign({ action: "f4", token: s9 }, o)); };
-ok(f4({ date: lvDay(day(1)), reasonType: "Сім'я" }).error === "На цей день у тебе вже є заявка", "F4: на день, де вже є робоча заявка, — ні");
-ok(/щонайменше 7 днів/.test(f4({ date: lvDay(day(4)), reasonType: "Сім'я" }).error), "F4: проміжок між F4 рахує й робочі заявки");
-ok(/не можна: Вишкіл/.test(f4({ date: lvDay(day(3)), reasonType: "Сім'я" }).error), "F4: заборонені дні з робочої таблиці");
-ok(/уже не взяти/.test(f4({ date: lvDay(day(0)), reasonType: "Сім'я" }).error) && f4({ date: lvDay(day(-2)) }).error === "Дата вже минула", "F4: не на сьогодні й не в минуле");
-ok(/докладніше/.test(f4({ date: lvDay(day(10)), reasonType: "Інше", reason: "ой" }).error), "F4: «Інше» — потрібен опис");
-const fr = f4({ date: lvDay(day(10)), reasonType: "Сім'я", reason: "весілля" });
-ok(fr.ok && TF.getLastRow() === 2 && TF._get(2, 3) === "Мельник Аріна" && TF._get(2, 6) === "На розгляді" && /^t-/.test(TF._get(2, 1)), "F4: заявка записана в ТЕСТОВИЙ аркуш");
-const tmine = fr.mine.find((m) => m.date === lvDay(day(10)));
-ok(tmine && tmine.cancelUntil && fr.mine.length === 2, "«Мої заявки»: робоча + тестова, тестову можна скасувати");
-fresh(); drop();
-ok(c.lvShared_().f4cal.days[lvDay(day(10))][0].s === "wait", "тестова заявка видна в календарі F4");
-const rid = (n) => lvDay(day(n));
-ok(post({ action: "f4cancel", token: s9, id: "a1" }).error.includes("основному сайті"), "робочу заявку скасувати не можна — лише на сайті");
-ok(post({ action: "f4report", token: s9, id: "a1", report: "дуже гарний день був" }).error.includes("основному сайті"), "звіт до робочої — лише на сайті");
-TF._set(2, 4, day(0)); TF._set(2, 6, "Дозволено"); fresh();
-ok(post({ action: "f4report", token: s9, id: TF._get(2, 1), report: "коротко" }).error.includes("докладніше"), "звіт: закороткий — ні");
-const rr = post({ action: "f4report", token: s9, id: TF._get(2, 1), report: "Був удома, допоміг батькам." });
-ok(rr.ok && TF._get(2, 8) === "Був удома, допоміг батькам.", "звіт до тестового F4 у день F4");
-TF._set(2, 4, day(10)); TF._set(2, 6, "На розгляді"); fresh();
-const cr = post({ action: "f4cancel", token: s9, id: TF._get(2, 1) });
-ok(cr.ok && TF._get(2, 6) === "Скасовано" && /скасовано людиною/.test(TF._get(2, 7)), "скасування тестової заявки");
-ok(post({ action: "f4file", token: s9, id: TF._get(2, 1) }).ok === false, "файли до звіту в тесті — ні");
-ok(post({ action: "f4", date: rid(12) }).auth === false, "без входу — ні");
+ok(all.data.schedule && all.data.schedule.ok && !all.data.f4 && all.data.members && all.data.home.ok, "?all=1 віддає розділи сайту");
+// --- Records.gs: запис книжок — лише в тестову таблицю; F4 — лише на основному сайті
+const TL = ss.getSheetByName("Книжки · журнал (тест)");
+ok(TL && !ss.getSheetByName("F4 · заявки (тест)"), "setup створює тестовий журнал книжок; аркуша F4 — немає");
+["f4", "f4cancel", "f4report", "f4file"].forEach((a) => ok(/основному сайті/.test(post({ action: a, token: s9, date: lvDay(day(10)) }).error), "дія «" + a + "» — лише на основному сайті"));
 // книжки
 const take = (o) => { fresh(); return post(Object.assign({ action: "take", token: s9, title: "Книга" }, o)); };
 ok(take({ bookId: "b1" }).error === "Книжку вже взяли: Мельник Аріна", "книжку, взяту на робочому сайті, не взяти");
@@ -293,8 +267,31 @@ ok(!/\.(setValue|setValues|appendRow|insertSheet|deleteRow|deleteRows|clear|setN
 fresh(); drop();
 c.edgePush_(true);
 const snap2 = JSON.parse(sent[sent.length - 1].o.payload);
-ok(snap2.shared.schedule.ok && snap2.people["arina.m"].x.f4.mine.length === 2, "знімок для Worker'а: спільні розділи + особисті");
+ok(snap2.shared.schedule.ok && snap2.people["arina.m"].x.members.ok !== false && !snap2.people["arina.m"].x.f4 && !snap2.shared.f4cal, "знімок для Worker'а: спільні розділи + особисті, без F4");
 fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap: snap2, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
+
+// --- Push.gs: розсилки
+const PS = ss.getSheetByName("Розсилки");
+ok(PS && nrow("Нагадування про лекції: за скільки хв (0 — вимкнено)") > 0, "setup: аркуш «Розсилки» й налаштування нагадувань");
+ok(snap2.remind && snap2.remind.min === 10 && /лекці/.test(snap2.remind.words), "у знімку — налаштування нагадувань");
+const nSent = sent.length;
+const putRow = (r, v) => v.forEach((x, j) => PS._set(r, j + 1, x));
+putRow(2, ["", "Мельник Аріна, Хтось Невідомий", "Загальна збірка", "Усі в лекторій", true, true, "", "", ""]);
+sent.push = function (x) { Array.prototype.push.call(this, x); };
+ctx.UrlFetchApp.fetch = (u, o) => { sent.push({ u, o }); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ sent: 1, failed: 0, total: 1, next: null }) }; };
+edit(PS, 2, 6);
+const pu = sent[sent.length - 1], pb = JSON.parse(pu.o.payload);
+ok(sent.length === nSent + 1 && pu.u.endsWith("/push/send") && pb.to.join() === "arina.m" && pb.msg.urgent && pb.msg.title === "🚨 Загальна збірка", "☑ «Надіслати» — розсилка через Worker, лише знайденим людям");
+ok(/^✅/.test(PS._get(2, 7)) && /не знайдено: Хтось Невідомий/.test(PS._get(2, 7)) && PS._get(2, 9), "у «Стані» — скільки дійшло і кого не знайдено");
+edit(PS, 2, 6);
+ok(sent.length === nSent + 1, "уже надіслане вдруге не йде");
+const ack = post({ action: "ack", token: s9, id: PS._get(2, 9) });
+post({ action: "ack", token: s9, id: PS._get(2, 9) });
+ok(ack.ok && PS._get(2, 8) === "Мельник Аріна", "«Я йду» — ім'я у «Відповіли» (один раз)");
+ok(post({ action: "ack", token: "nope", id: PS._get(2, 9) }).ok === false, "«Я йду» без входу — ні");
+putRow(3, ["", "Усім", "", "", false, true, "", "", ""]);
+edit(PS, 3, 6);
+ok(/Немає заголовка/.test(PS._get(3, 7)) && PS._get(3, 6) === false, "без заголовка — не надсилаємо");
 
 if (false) fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
 console.log(fails ? `\n❌ Провалено: ${fails}` : "\n✅ Усі тести бекенду пройдено");

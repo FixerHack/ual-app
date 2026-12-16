@@ -179,6 +179,7 @@ function setup() {
   [SET_EDGE_URL, SET_EDGE_STATE].forEach((k) => { if (!settings_().hasOwnProperty(k)) setSetting_(k, ""); });
   Object.keys(LV_SET).forEach((k) => { if (!settings_().hasOwnProperty(LV_SET[k])) setSetting_(LV_SET[k], ""); });   // Live.gs
   setupRecords_();                                                                                                      // Records.gs
+  setupPush_();                                                                                                         // Push.gs
   const cadRow = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 1).getValues().findIndex((r) => str_(r[0]) === SET_CAD) + 2;
   s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([CAD_AUTO].concat(CADS), true).setHelpText("авто — за датами старту нижче; I / II / III — вручну").build());
   s.setColumnWidth(1, 260); s.setColumnWidth(2, 420);
@@ -463,7 +464,8 @@ function doPost(e) {
     finally { lock.releaseLock(); }
   }
   if (d.action === "view") return json_({ ok: true });
-  // Запис F4 і книжок — лише в тестову таблицю (Records.gs). У робочі таблиці — ніколи.
+  if (d.action === "ack") { const rec = who_(d.token); return json_(rec ? pushAck_(rec, d) : { ok: false, auth: false, error: "Спершу увійди" }); }
+  // Запис книжок — лише в тестову таблицю (Records.gs). У робочі таблиці — ніколи. F4 — на основному сайті.
   const tw = twPost_(d, dev);
   if (tw) return json_(tw);
   return json_({ ok: false, error: "Невідома дія" });
@@ -504,6 +506,10 @@ function onAppEdit(e) {
   delete memo_.settings; delete memo_.people; delete memo_.devices; delete memo_.pos;
   if (name === SH_PEOPLE) ensurePeople_();
   else if (CADS.some((c) => cadSheet_(c) === name) || name === SH_SETTINGS) writeWhere_();
+  if (name === SH_PUSH && e.range.getColumn() <= PU_SEND && e.range.getLastColumn() >= PU_SEND) {   // ☑ «Надіслати» — розсилка
+    for (let r = Math.max(2, e.range.getRow()); r <= e.range.getLastRow(); r++) if (sh.getRange(r, PU_SEND).getValue() === true) pushRow_(r);
+    return;
+  }
   if (name === SH_DEVICES && e.range.getColumn() <= D_LOGOUT && e.range.getLastColumn() >= D_LOGOUT) {
     dropDevices_((d) => sh.getRange(d.row, D_LOGOUT).getValue() === true, "адміністратор");
     countDevices_();
@@ -548,9 +554,9 @@ function edgeSnapshot_() {
   const t = people_(), pos = positions_(), sessions = {}, people = {};
   t.list.forEach((r) => { if (r.ok) { const p = pos.byName[r.name] || []; people[r.login] = { n: r.name, r: roleOf_(r, p), p: p.map(posText_), c: pos.cad, a: r.admin }; } });
   devices_().rows.forEach((d) => { if (people[d.login] && !stale_(d)) sessions[sha_(d.session)] = { l: d.login, d: d.dev }; });
-  // розділи сайту: спільні — один раз, особисті (учасники, F4) — у кожної людини
+  // розділи сайту: спільні — один раз, особисті (учасники) — у кожної людини
   t.list.forEach((r) => { if (people[r.login]) people[r.login].x = lvPersonal_(r.name); });
-  return { v: Date.now(), sessions, people, shared: lvShared_() };
+  return { v: Date.now(), sessions, people, shared: lvShared_(), remind: remindConf_() };
 }
 function edgePush_(force) {
   const conf = edgeConf_();

@@ -9,6 +9,12 @@ workers_dev = true
 # Адреса тестового Apps Script (НЕ робочого) — з'явиться після розгортання backend/Code.gs
 APPS_URL = "https://script.google.com/macros/s/AKfycbyPNnYqHOjSlnq82PPJPcC6GhDtfARhtM4bVhqOs3gdVP3QjRbci2IivXXooVaWCS0h/exec"
 ALLOWED_ORIGINS = "https://fixerhack.github.io,http://localhost:8766"
+# Публічний ключ push (VAPID). Приватний — лише секрет: npx wrangler secret put VAPID_PRIVATE
+VAPID_PUBLIC = "BOWfnMb0uapGK2D431hbyYJ_JohI-fTOjK0J1VtHvVBT0yGFpZN_qGy_xSsBCsdUXUhDtn9Zh7qFiar5ZEGaYQQ"
+
+# Нагадування про лекції: щохвилини
+[triggers]
+crons = ["* * * * *"]
 
 # Власне сховище знімка (namespace «ualapp-snap»)
 [[kv_namespaces]]

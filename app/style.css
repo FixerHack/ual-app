@@ -167,3 +167,19 @@ a.brand, a.who-btn { text-decoration: none; color: inherit; }
 .inst-steps li { display: flex; gap: 12px; align-items: flex-start; }
 .st-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--violet-strong); color: #fff; font-weight: 700; font-size: .85rem; }
 .ios-share { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--violet-bg); color: var(--violet); font-weight: 700; }
+
+/* ---------- сповіщення й загальна збірка ---------- */
+.push-card { display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: center; margin-top: 18px; padding: 18px; --acc: #f7aa3a; }
+.push-card b { display: block; font-family: "Unbounded", sans-serif; font-size: .98rem; }
+.push-card small { color: var(--muted); font-size: .86rem; line-height: 1.45; display: block; margin-top: 2px; }
+.push-card .btn { grid-column: 1 / -1; }
+.ok-note { color: #3f8f5a; font-weight: 600; }
+.zbirka { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: #c4263d; color: #fff; text-align: center; animation: zbPulse 1s infinite alternate; }
+@keyframes zbPulse { from { background: #c4263d; } to { background: #7a1020; } }
+.zb-in { max-width: 420px; display: grid; gap: 14px; justify-items: center; }
+.zb-ico { font-size: 4rem; }
+.zbirka h1 { color: #fff; margin: 0; }
+.zbirka p { font-size: 1.15rem; margin: 0; }
+.zb-go { background: #fff; color: #c4263d; font-size: 1.15rem; padding: 18px 40px; width: 100%; }
+.zb-sound { color: #fff; border-color: rgba(255, 255, 255, .5); }
+.zb-msg { font-weight: 700; min-height: 1.4em; }
