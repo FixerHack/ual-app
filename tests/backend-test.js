@@ -221,7 +221,7 @@ LF.insertSheet("Заборонені дні").appendRow(["З"]); LF.getSheetByNa
 const lj = LB.insertSheet("Журнал");
 lj.appendRow(["Дата"]); lj.appendRow([day(-5), "b1", "Книга", "Мельник Аріна", "Взято"]); lj.appendRow([day(-4), "b2", "Друга", "Мельник Аріна", "Взято"]);
 lj.appendRow([day(-3), "b2", "Друга", "Мельник Аріна", "Повернено"]);
-const before = JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells])));
+let before = JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells])));
 
 const lvDay = (d) => vm.runInContext("lvDay_", c)(d);
 ok(vm.runInContext("lvOn_()", c) === false && JSON.stringify(c.lvShared_()) === "{}", "без посилань на робочі таблиці — розділів немає, нічого не ламається");
@@ -304,16 +304,22 @@ ok(snap2.shared.schedule.ok && snap2.people["arina.m"].x.f4.mine.length === 3, "
 fs.writeFileSync(path.join(__dirname, ".edge-fixture.json"), JSON.stringify({ snap: snap2, token: s9, login: "arina.m", name: "Мельник Аріна", secret }));
 
 // --- Mirror.gs: копія сайту й бібліотеки в таблиці застосунку
+LS.getSheetByName("Люди").dv["2:3"] = "cb"; ss.insertSheet("Сайт · Логи");   // галочка в робочій; стара службова копія
+LS.insertSheet("Пристрої").appendRow(["службовий"]);
+before = JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells, sh.dv])));
 fresh(); drop(); c.mirrorRefresh(); fresh(); drop();
-const mR = ss.getSheetByName("Сайт · Розклад"), mJ = ss.getSheetByName("Бібліотека · Журнал");
-ok(mR && mJ && ss.getSheetByName("Сайт · Каденція I") && !ss.getSheetByName("Сайт · Запити"), "копії всіх аркушів сайту й бібліотеки в таблиці застосунку (F4 — ні)");
+let mR = ss.getSheetByName("Сайт · Розклад"), mJ = ss.getSheetByName("Бібліотека · Журнал");
+ok(ss.getSheetByName("Сайт · Люди").dv["2:3"] === "cb" && !ss.getSheetByName("Сайт · Логи") && !ss.getSheetByName("Копія Розклад"), "копія цілком — з галочками й оформленням; стара службова копія прибрана");
+mR = ss.getSheetByName("Сайт · Розклад"); mJ = ss.getSheetByName("Бібліотека · Журнал");
+ok(mR && mJ && ss.getSheetByName("Сайт · Каденція I") && !ss.getSheetByName("Сайт · Запити") && !ss.getSheetByName("Сайт · Пристрої"), "копії аркушів з даними сайту й бібліотеки (службові й F4 — ні)");
+
 ok(JSON.stringify(mR.getRange(1, 1, 6, 13).getValues()) === JSON.stringify(LS.getSheetByName("Розклад").getRange(1, 1, 6, 13).getValues()) && mJ._get(2, 2) === "b1", "копія — рядок у рядок");
 ok(/^✅/.test(ns._get(nrow("Копія сайту й бібліотеки: стан"), 2)) && triggers.some((t) => t.fn === "mirrorRefresh"), "стан копії в «Налаштуваннях»; тригер кожні 30 хв");
 mR._set(4, 5, "Лекція з копії"); fresh(); drop();
 ok(Object.values(c.lvShared_().schedule.days).some((d) => d.items.some((i) => i.t === "Лекція з копії")), "застосунок читає копію, а не робочу таблицю");
-fresh(); drop(); c.mirrorRefresh(); fresh(); drop();
+fresh(); drop(); c.mirrorRefresh(); fresh(); drop(); mR = ss.getSheetByName("Сайт · Розклад");
 ok(mR._get(4, 5) === "Сніданок", "оновлення копії перезаписує правки в ній");
-ok(JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells]))) === before, "робочі таблиці після копіювання НЕ змінилися");
+ok(JSON.stringify([LS, LF, LB].map((x) => x.sheets.map((sh) => [sh.name, sh.cells, sh.dv]))) === before, "робочі таблиці після копіювання НЕ змінилися");
 
 // --- Push.gs: розсилки
 const PS = ss.getSheetByName("Розсилки");

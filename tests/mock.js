@@ -21,8 +21,8 @@ class Sheet {
   getFilter() { return this.filter || null; } getProtections() { return this.prot || []; }
   setFrozenRows() { return this; } setFrozenColumns() { return this; } setColumnWidth(c, w) { this.width[c] = w; return this; } setColumnWidths() { return this; }
   getColumnWidth(c) { return this.width[c] || 100; } hideColumns() { return this; } setConditionalFormatRules(r) { this.cf = r; return this; } getConditionalFormatRules() { return this.cf || []; }
-  clearContents() { this.cells = []; return this; } setTabColor() { return this; }
-  copyTo(ss) { const s = ss.insertSheet("Копія " + this.name); s.cells = JSON.parse(JSON.stringify(this.cells)); s.dv = { ...this.dv }; return s; }
+  clearContents() { this.cells = []; return this; } setTabColor() { return this; } getIndex() { return this.ss.sheets.indexOf(this) + 1; }
+  copyTo(ss) { const s = ss.insertSheet("Копія " + this.name); s.cells = this.cells.map((r) => (r ? r.slice() : r)); s.dv = { ...this.dv }; return s; }
 }
 class Range {
   constructor(sh, r, c, nr, nc) { Object.assign(this, { sh, r, c, nr, nc }); }
