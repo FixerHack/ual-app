@@ -30,7 +30,7 @@
    npx wrangler kv namespace create SNAP   # id → wrangler.toml
    npx wrangler deploy
    ```
-   В Apps Script запусти `edgeSecret()`, потім `npx wrangler secret put EDGE_SECRET` і встав секрет. Адресу Worker'а — в «Налаштування → Швидкий сервер: адреса» і в `app/config.js` → `edge`.
+   В Apps Script запусти `edgeSecret()`, потім `cd ~/Desktop/projects/ual-app/edge && npx wrangler secret put EDGE_SECRET` і встав секрет (Wrangler має написати `Worker "ual-app-edge"`, а не робочий `ual-edge`). Адресу Worker'а — в «Налаштування → Швидкий сервер: адреса» і в `app/config.js` → `edge`.
 4. **Сайт.** Репо `FixerHack/ual-app` → Settings → Pages → гілка `main`, корінь. Адреса: `https://fixerhack.github.io/ual-app/`.
 
 ## Далі (етапи 3–9)

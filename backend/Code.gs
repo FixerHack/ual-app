@@ -528,7 +528,7 @@ function edgeSecret() {
 function edgeSecretNew() {
   const key = newToken_() + newToken_();
   PROPS.setProperty("EDGE_SECRET", key);
-  Logger.log("EDGE_SECRET = " + key + "\nВстав його: cd edge && npx wrangler secret put EDGE_SECRET");
+  Logger.log("EDGE_SECRET = " + key + "\nВстав його в ТЕСТОВИЙ Worker ual-app-edge (не в робочий ual-edge!):\ncd ~/Desktop/projects/ual-app/edge && npx wrangler secret put EDGE_SECRET\nWrangler має написати: Worker \"ual-app-edge\"");
   return key;
 }
 function edgeSnapshot_() {
