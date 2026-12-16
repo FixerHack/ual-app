@@ -2,12 +2,13 @@
 <html lang="uk">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://*.workers.dev; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com https://fixerhack.github.io; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fixerhack.github.io; connect-src 'self' https://fixerhack.github.io https://script.google.com https://script.googleusercontent.com https://*.workers.dev; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#6c6fe0">
+  <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e0f1d" media="(prefers-color-scheme: dark)">
   <title>УАЛ · ТЕСТ</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
@@ -17,14 +18,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="app/style.css?v=2">
+  <link rel="stylesheet" href="https://fixerhack.github.io/ual-infodb/assets/style.css">   <!-- стиль сторінок сайту, що показуються в застосунку -->
+  <link rel="stylesheet" href="app/style.css?v=4">
 </head>
 <body>
   <div class="test-bar" role="note">🧪 ТЕСТОВА ВЕРСІЯ — дані не справжні</div>
-  <header class="top"><div class="wrap"><img src="icons/logo.svg" alt="" width="30" height="34"><b>УАЛ</b><span class="tag">застосунок</span></div></header>
+  <header class="site-header" id="hdr"></header>
   <main class="wrap" id="view" aria-live="polite"></main>
-  <script src="app/config.js?v=3"></script>
+  <script src="app/config.js?v=4"></script>
   <script src="app/core.js?v=2"></script>
-  <script src="app/app.js?v=5"></script>
+  <script src="app/app.js?v=6"></script>
 </body>
 </html>

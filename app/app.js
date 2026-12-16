@@ -1,17 +1,53 @@
-// Екрани застосунку: вхід і головна. Маршрут — у хеші адреси (#login, #home).
+// Екрани застосунку. Маршрут — у хеші адреси: #login, #home, #s/<розділ>, #p/<сторінка>, #me.
 const $ = (id) => document.getElementById(id);
 const view = $("view");
+const SITE = (typeof UALAPP_CONFIG !== "undefined" && UALAPP_CONFIG.site) || "https://fixerhack.github.io/ual-infodb/";
 
-// Розділи застосунку (етап 3 перенесе їх з робочого сайту; поки — «скоро»)
+// Розділи — ті самі, що на сайті (ual-infodb/assets/site.js).
+// in: true — сторінка з текстом, застосунок показує її в себе (текст береться з сайту, правиться там).
+// Решта поки відкривається на сайті: їм потрібні дані з таблиць — переносимо на етапі 3.
 const SECTIONS = [
-  { id: "schedule", ico: "🗓", t: "Розклад", d: "Сьогодні й тиждень, хто черговий" },
-  { id: "f4", ico: "🌿", t: "F4", d: "Заявка на вільний день і звіт" },
-  { id: "library", ico: "📚", t: "Бібліотека", d: "Взяти й повернути книжку" },
-  { id: "docs", ico: "📖", t: "Документація", d: "Правила, модель, матеріали року" },
+  { id: "rozklad", t: "Розклад", ico: "🗓️", acc: "#3d8bfd", d: "Розклад дня й тижня: що, коли й хто черговий", pages: [["rozklad", "Розклад"]] },
+  { id: "f4", t: "F4", ico: "📝", acc: "#e07a5f", d: "Заявка на вільний день, звіт і розклад F4", pages: [["f4", "Заявка на вільний день"], ["f4-rozklad", "Розклад F4"]] },
+  { id: "timeline", t: "Таймлайн", ico: "📅", acc: "#f7aa3a", d: "Модулі року, вишколи, канікули та спорядження", pages: [["timeline", "Таймлайн року"], ["sporyadzhennia", "Спорядження на вишкіл"]] },
+  { id: "biblioteka", t: "Бібліотека", ico: "📚", acc: "#4fb8a8", d: "Книжки осередку: каталог, пошук і журнал", pages: [["biblioteka", "Каталог"]] },
+  { id: "navchannia", t: "Навчання", ico: "🎓", acc: "#8b86d9", d: "Стратегічні теми, кейси, книжки, карта влади",
+    pages: [["temy", "Стратегічні теми"], ["keysy", "Кейси"], ["knyzhky", "Книжки до прочитання"], ["derzhava/", "Як працює держава"]] },
+  { id: "genom", t: "«ГЕНОМ» Лідера", ico: "🧬", acc: "#d8a24a", d: "Десять генів особистого лідерства", pages: [["genom", "Усі гени"], ["gen-d", "D · Decision Making", 1]] },
+  { id: "samovr", t: "Самоврядування", ico: "🏛️", acc: "#6c6fe0", d: "Рада осередку, капітани, департаменти, студадмін",
+    pages: [["samovryaduvannya", "Огляд", 1], ["sklad", "Склад і зала РО"], ["depy", "Склад департаментів"], ["model", "Освітня модель", 1], ["rada", "Рада осередку", 1],
+      ["kapitany", "Капітани", 1], ["departamenty", "Департаменти", 1], ["studadmin", "Студадмін і чергові", 1], ["porushennia", "Порушення правил", 1]] },
+  { id: "partnerstva", t: "Партнерства", ico: "🤝", acc: "#f08da0", d: "Як осередок шукає партнерів і співпрацює", pages: [["partnerstva", "Партнерства", 1]] },
+  { id: "uchasnyky", t: "Учасники", ico: "👥", acc: "#5b8def", d: "Студенти й ментори осередку", pages: [["uchasnyky", "Учасники УАЛ"]] },
+  { id: "dn", t: "Дні народження", ico: "🎂", acc: "#c9d52a", d: "Календар днів народження осередку", pages: [["dni-narodzhennia", "Дні народження"]] },
 ];
+const PAGES = {};
+SECTIONS.forEach((s) => s.pages.forEach(([slug, t, inApp]) => { PAGES[slug] = { slug, t, inApp: !!inApp, sec: s }; }));
+const inApp = (s) => s.pages.some((p) => p[2]);
+const siteUrl = (slug) => new URL(slug, SITE).href;
+
+// «Зараз триває» — модуль року за місяцем (як на головній сайту)
+const MODULES = { 8: [1, "Становлення", "m1"], 9: [1, "Становлення", "m1"], 10: [2, "Воїн", "m2"], 11: [2, "Воїн", "m2"], 0: [3, "Дослідник", "m3"],
+  1: [3, "Дослідник", "m3"], 2: [3, "Дослідник", "m3"], 3: [4, "Мандрівник", "m4"], 4: [4, "Мандрівник", "m4"], 5: [4, "Мандрівник", "m4"] };
+
+const initials = (n) => String(n || "").split(" ").slice(0, 2).map((w) => w[0] || "").join("").toUpperCase();
+const firstName = (n) => String(n || "").split(" ")[1] || n || "";
+
+function header(section) {
+  const me = App.me;
+  $("hdr").innerHTML = `<div class="wrap">
+    <a class="brand" href="#home"><span class="brand-logo">A</span><span class="brand-ual">УАЛ</span>${section ? `<span class="brand-sep">|</span><span class="brand-section">${esc(section)}</span>` : ""}</a>
+    ${me && App.token ? `<a class="who-btn" href="#me" aria-label="Мій профіль"><span class="ava">${esc(initials(me.name))}</span><span>${esc(firstName(me.name))}</span></a>` : ""}
+  </div>`;
+}
 
 function route() {
   if (!App.token) return showLogin();
+  const h = location.hash.slice(1);
+  scrollTo(0, 0);
+  if (h.startsWith("s/")) return showSection(h.slice(2));
+  if (h.startsWith("p/")) return showPage(decodeURIComponent(h.slice(2)));
+  if (h === "me") return showMe();
   return showHome();
 }
 window.addEventListener("hashchange", route);
@@ -26,19 +62,22 @@ const warn = (msg) => (msg ? `<div class="warn" role="alert">⚠️ ${esc(msg)}<
 function showLogin(error, typed) {
   const login = typed || (App.me ? App.me.login : "");
   document.title = "УАЛ · ТЕСТ | Вхід";
-  view.innerHTML = `<section class="card auth">
-    <img class="auth-logo" src="icons/logo.svg" alt="" width="48" height="54">
-    <h1>Вхід</h1>
-    <p class="muted">Тестова версія застосунку УАЛ — лише для тестерів.</p>
-    ${warn(error)}
-    <form id="f" novalidate>
-      <label>Логін<input class="field" id="l" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" value="${esc(login)}" required></label>
-      <label>Пароль<input class="field" id="p" type="password" autocomplete="current-password" maxlength="128" required></label>
-      <button class="btn" type="submit">Увійти</button>
-    </form>
-    <p class="note">Логін і пароль дає адміністратор. Забув пароль — попроси в нього новий.</p>
-    ${App.demo ? `<p class="note demo">🧪 Демо: логін <b>demo</b>, пароль <b>demo12345</b>.</p>` : ""}
-  </section>`;
+  header();
+  view.innerHTML = `<section class="auth-hero">
+      <span class="eyebrow">Лише для студентів УАЛ Львів</span>
+      <h1>Хто ти <span>воїн?</span></h1>
+      <p class="lead">Тестова версія застосунку — лише для тестерів.</p>
+    </section>
+    <section class="card auth">
+      ${warn(error)}
+      <form id="f" novalidate>
+        <label>Логін<input class="field" id="l" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" value="${esc(login)}" required></label>
+        <label>Пароль<input class="field" id="p" type="password" autocomplete="current-password" maxlength="128" required></label>
+        <button class="btn" type="submit">Увійти</button>
+      </form>
+      <p class="note">Логін і пароль дає адміністратор. Забув пароль — попроси в нього новий.</p>
+      ${App.demo ? `<p class="note demo">🧪 Демо: логін <b>demo</b>, пароль <b>demo12345</b>.</p>` : ""}
+    </section>`;
   const f = $("f");
   (login ? $("p") : $("l")).focus();
   f.addEventListener("submit", async (e) => {
@@ -52,31 +91,99 @@ function showLogin(error, typed) {
   });
 }
 
-// --- Головна ---
+// --- Головна: привітання, посади, плитки розділів по 2 в ряд ---
+const tile = (s) => `<a class="cat" href="${s.pages.length > 1 ? "#s/" + s.id : "#p/" + s.pages[0][0]}" style="--acc:${s.acc}">
+    <span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p>
+    ${inApp(s) ? "" : `<span class="soon">на сайті</span>`}</a>`;
+
 async function showHome() {
   document.title = "УАЛ · ТЕСТ";
+  header();
   const draw = (state) => {
-    const me = App.me || {};
-    const first = (me.name || "").split(" ")[1] || me.name || "";
-    view.innerHTML = `<section class="hello">
-        <span class="eyebrow">${esc(me.role || "Учасник")}</span>
-        <h1>Привіт, ${esc(first)}!</h1>
-        ${(me.pos || []).length ? `<ul class="pos" aria-label="Де ти зараз">${me.pos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : ""}
-        ${me.cad ? `<p class="muted cad">Каденція ${esc(me.cad)}${me.admin ? " · адмін" : ""}</p>` : ""}
+    const me = App.me || {}, mod = MODULES[new Date().getMonth()];
+    view.innerHTML = `<section class="home-hero">
+        <span class="eyebrow">${esc(me.role || "Учасник")}${me.cad ? " · каденція " + esc(me.cad) : ""}</span>
+        <h1>Привіт, <span>${esc(firstName(me.name))}</span>!</h1>
+        ${mod ? `<div class="now-card ${mod[2]}"><span>Зараз триває</span><b>Модуль ${mod[0]} · ${mod[1]}</b></div>` : ""}
         ${state && state.offline ? `<div class="warn">📴 Немає зв'язку — показуємо збережене${state.at ? " станом на " + new Date(state.at).toLocaleString("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : ""}.</div>` : ""}
       </section>
-      <section class="grid">${SECTIONS.map((s) => `<article class="card sec" data-sec="${s.id}">
-        <span class="ico" aria-hidden="true">${s.ico}</span><h2>${esc(s.t)}</h2><p>${esc(s.d)}</p><span class="soon">скоро</span></article>`).join("")}</section>
-      <section class="card me">
-        <div><b>${esc(me.name || "")}</b><span class="muted">логін ${esc(me.login || "")} · цей пристрій: ${esc(App.device.slice(0, 6))}…</span></div>
-        <button class="btn ghost" type="button" id="out">Вийти</button>
-      </section>`;
-    $("out").addEventListener("click", async (e) => { busy(e.target, true, "Виходимо…"); await App.logout(); location.hash = "#login"; route(); });
+      ${(me.pos || []).length ? `<section><div class="section-title"><span class="num">01</span><h2>Де ти зараз</h2></div>
+        <ul class="pos" aria-label="Твої посади">${me.pos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></section>` : ""}
+      <section><div class="section-title"><span class="num">${(me.pos || []).length ? "02" : "01"}</span><h2>Розділи</h2></div>
+        <div class="cats">${SECTIONS.map(tile).join("")}</div></section>`;
   };
   draw();
   const r = await App.refresh();
   if (r.who === "none") { location.hash = "#login"; return showLogin("Сесія завершилась — увійди знову"); }
-  draw(r);
+  if (location.hash.slice(1) === "home" || !location.hash) draw(r);
+}
+
+// --- Розділ: список сторінок ---
+function showSection(id) {
+  const s = SECTIONS.find((x) => x.id === id);
+  if (!s) { location.hash = "#home"; return; }
+  document.title = "УАЛ · " + s.t;
+  header(s.t);
+  view.innerHTML = `<section class="home-hero sec-hero" style="--acc:${s.acc}">
+      <span class="cat-ico big" aria-hidden="true">${s.ico}</span>
+      <h1>${esc(s.t)}</h1><p class="lead">${esc(s.d)}</p></section>
+    <section><div class="pages">${s.pages.map(([slug, t, inA]) => inA
+      ? `<a class="page-row" href="#p/${encodeURIComponent(slug)}" style="--acc:${s.acc}"><b>${esc(t)}</b><span aria-hidden="true">→</span></a>`
+      : `<a class="page-row ext" href="${esc(siteUrl(slug))}" target="_blank" rel="noopener" style="--acc:${s.acc}"><b>${esc(t)}</b><small>на сайті ↗</small></a>`).join("")}</div>
+    <p class="note">Сторінки «на сайті» поки відкриваються на основному сайті — їх перенесемо в застосунок наступним етапом.</p></section>`;
+}
+
+// --- Сторінка з текстом: беремо <main> зі сторінки сайту (без скриптів), посилання між сторінками — всередині застосунку ---
+const pageCache = {};
+async function showPage(slug) {
+  const p = PAGES[slug];
+  if (!p) { location.hash = "#home"; return; }
+  if (!p.inApp) { window.open(siteUrl(slug), "_blank", "noopener"); history.back(); return; }
+  document.title = "УАЛ · " + p.t;
+  header(p.sec.t);
+  view.innerHTML = `<p class="muted loading">Завантажуємо…</p>`;
+  let html = pageCache[slug];
+  if (!html) {
+    try {
+      const r = await fetch(siteUrl(slug + ".html"), { cache: "no-cache" });
+      if (!r.ok) throw new Error(r.status);
+      html = pageCache[slug] = await r.text();
+    } catch (e) {
+      view.innerHTML = `<div class="warn">📴 Не вдалося завантажити сторінку. Перевір зв'язок і спробуй ще раз.</div>`;
+      return;
+    }
+  }
+  if (location.hash.slice(1) !== "p/" + encodeURIComponent(slug) && location.hash.slice(1) !== "p/" + slug) return;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const main = doc.querySelector("main");
+  if (!main) { view.innerHTML = `<div class="warn">Сторінка порожня.</div>`; return; }
+  main.querySelectorAll("script, iframe, object, embed, form").forEach((x) => x.remove());
+  main.querySelectorAll("*").forEach((el) => [...el.attributes].forEach((a) => { if (/^on/i.test(a.name)) el.removeAttribute(a.name); }));
+  main.querySelectorAll("a[href]").forEach((a) => {
+    const href = a.getAttribute("href");
+    if (/^(#|mailto:|tel:)/.test(href)) return;
+    const u = new URL(href, SITE), path = u.pathname.replace(/^.*\/ual-infodb\//, "").replace(/\.html$/, "");
+    if (u.origin === new URL(SITE).origin && PAGES[path] && PAGES[path].inApp) a.setAttribute("href", "#p/" + path + (u.hash ? "" : ""));
+    else { a.setAttribute("href", u.href); a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener"); }
+  });
+  main.querySelectorAll("[src]").forEach((el) => el.setAttribute("src", new URL(el.getAttribute("src"), SITE).href));
+  view.innerHTML = `<div class="site-page">${main.innerHTML}</div>
+    <p class="sk-more"><a href="#s/${p.sec.id}">← ${esc(p.sec.t)}</a></p>`;
+}
+
+// --- Профіль ---
+function showMe() {
+  const me = App.me || {};
+  document.title = "УАЛ · Профіль";
+  header("Профіль");
+  view.innerHTML = `<section class="home-hero"><span class="eyebrow">${esc(me.role || "Учасник")}</span><h1>${esc(me.name || "")}</h1></section>
+    <section class="card me-card">
+      <div class="me-top"><span class="ava">${esc(initials(me.name))}</span><div><b>${esc(me.name || "")}</b>
+        <small>логін ${esc(me.login || "")}${me.cad ? " · каденція " + esc(me.cad) : ""}${me.admin ? " · адмін" : ""}</small></div></div>
+      ${(me.pos || []).length ? `<ul class="pos">${me.pos.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="pos-empty">У поточній каденції посад немає.</p>`}
+      <div class="out-row"><small>Цей пристрій: ${esc(App.device.slice(0, 6))}…</small><button class="btn ghost" type="button" id="out">Вийти</button></div>
+    </section>`;
+  $("out").addEventListener("click", async (e) => { busy(e.target, true, "Виходимо…"); await App.logout(); location.hash = "#login"; route(); });
 }
 
 // Service worker — лише в межах папки застосунку (scope ./), не для робочого сайту
