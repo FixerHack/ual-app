@@ -1,0 +1,25 @@
+{
+  "name": "УАЛ · ТЕСТОВА ВЕРСІЯ",
+  "short_name": "УАЛ ТЕСТ",
+  "description": "Тестова версія застосунку для студентів УАЛ Львів",
+  "lang": "uk",
+  "start_url": "./#home",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#17182c",
+  "theme_color": "#6c6fe0",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
