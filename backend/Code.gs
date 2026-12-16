@@ -5,12 +5,12 @@
 // Аркуші:
 //   Люди            — хто може входити. Ти вписуєш ім'я й логін; пароль з'являється сам (або впиши свій).
 //                     Пароль видно, доки людина вперше не ввійде, потім — «✅ видано». Забула — галочка «Новий пароль».
-//   Каденція I/II/III — склад на кожну каденцію: Рада осередку (голова + 3 капітани) і квадрати департаментів
+//   Каденція I/II/III — склад на кожну каденцію: Рада осередку (голова, студадмін тижня, 3 капітанки — самі з купок),
+//                     3 менторські купки (ментор, капітанка, 15 учасників) і 7 квадратів департаментів
 //                     (ментор, голова, 8 місць для працівників). Імена — зі списку «Люди».
-//   Купки           — три менторські купки, однакові на весь рік: ментор, капітанка, 15 учасників.
 //   Пристрої        — сесії по пристроях; галочка «Вийти» закриває сесію
 //   Логи            — входи, помилки, нові паролі
-//   Налаштування    — поточна каденція, швидкий сервер
+//   Налаштування    — поточна каденція («авто» — за датами старту I/II/III), швидкий сервер
 //
 // Пароль на сервері: сіль + 500 раундів SHA-256; у таблиці — лише хеш (прихована колонка).
 // Запуск: setup() один раз → Ввести в дію → Веб-додаток (від мене, доступ: усі).
@@ -18,7 +18,7 @@
 // ============================================================================
 // Константи
 // ============================================================================
-const SH_PEOPLE = "Люди", SH_KUPKY = "Купки", SH_DEVICES = "Пристрої", SH_LOG = "Логи", SH_SETTINGS = "Налаштування";
+const SH_PEOPLE = "Люди", SH_DEVICES = "Пристрої", SH_LOG = "Логи", SH_SETTINGS = "Налаштування";
 const CADS = ["I", "II", "III"];
 const cadSheet_ = (c) => "Каденція " + c;
 const P_HEAD = ["Ім'я", "Логін", "Пароль", "Новий пароль", "Доступ", "Адмін", "Ліміт пристроїв", "Пристроїв", "Де зараз", "Стан", "Хеш", "Відбиток"];
@@ -26,7 +26,9 @@ const P_NAME = 1, P_LOGIN = 2, P_PASS = 3, P_NEWPASS = 4, P_ACCESS = 5, P_ADMIN 
 const D_HEAD = ["Логін", "Тип", "Браузер", "Додано", "Востаннє", "Вийти", "Код пристрою", "Сесія"];
 const D_LOGIN = 1, D_TYPE = 2, D_UA = 3, D_ADDED = 4, D_SEEN = 5, D_LOGOUT = 6, D_DEV = 7, D_SESSION = 8;
 const L_HEAD = ["Час", "Подія", "Логін", "Пристрій", "Тип", "Деталі"];
-const SET_CAD = "Поточна каденція", SET_EDGE_URL = "Швидкий сервер: адреса", SET_EDGE_STATE = "Швидкий сервер: стан";
+const SET_CAD = "Поточна каденція", SET_START = (c) => "Старт каденції " + c, CAD_AUTO = "авто";
+const CAD_DEFAULT_START = { I: "25.09", II: "25.11", III: "25.02" };   // день.місяць — щороку
+const SET_EDGE_URL = "Швидкий сервер: адреса", SET_EDGE_STATE = "Швидкий сервер: стан";
 const ISSUED = "✅ видано";
 const PW_MIN = 8, PW_ROUNDS = 500;
 const PHONE = "Телефон", LAPTOP = "Ноутбук";
@@ -43,10 +45,13 @@ const DEPS = [
 ];
 const DEP_WORKERS = 8, CAPTAINS = 3, KUPKY = 3, KUPKA_MEMBERS = 15;
 const GRID_COLS = 4;                                   // квадратів департаментів у ряду
+// Кожна каденція — свій аркуш: Рада + 3 купки вгорі, 7 департаментів нижче. Склад купок теж міняється по каденціях.
 const COUNCIL = { r: 3, c: 2 };
-const DEP_R0 = 10, DEP_H = 3 + DEP_WORKERS;            // назва + ментор + голова + працівники
+const C_HEAD = 0, C_ADMIN = 1, C_CAP0 = 2;            // рядки Ради: голова РО, студадмін тижня, 3 капітанки
+const kupkaOrigin_ = (k) => ({ r: 3, c: 2 + (k + 1) * 3 });
+const KUPKA_H = 3 + KUPKA_MEMBERS;
+const DEP_R0 = 3 + KUPKA_H + 2, DEP_H = 3 + DEP_WORKERS;            // назва + ментор + голова + працівники
 const depOrigin_ = (i) => ({ r: DEP_R0 + Math.floor(i / GRID_COLS) * (DEP_H + 2), c: 2 + (i % GRID_COLS) * 3 });
-const kupkaOrigin_ = (k) => ({ r: 3, c: 2 + k * 3 });
 const COLOR = { council: "#17182c", dep: "#6c6fe0", kupka: "#3f8f5a", label: "#f1f1f8", lead: "#f7f9d4", line: "#c9cbe6" };
 
 const PROPS = PropertiesService.getScriptProperties();
@@ -122,7 +127,26 @@ function setSetting_(name, value) {
   if (i >= 0) sh.getRange(i + 2, 2).setValue(value); else sh.appendRow([name, value]);
   delete memo_.settings;
 }
-const curCad_ = () => { const c = str_(settings_()[SET_CAD]).toUpperCase(); return CADS.indexOf(c) >= 0 ? c : CADS[0]; };
+// Поточна каденція: «авто» — за датами старту (навч. рік вересень → червень), або вручну I / II / III
+const dayMonth_ = (v) => {
+  if (v instanceof Date) return { d: v.getDate(), m: v.getMonth() + 1 };
+  const x = str_(v).match(/^(\d{1,2})[.\/-](\d{1,2})/);
+  return x ? { d: +x[1], m: +x[2] } : null;
+};
+const yearPos_ = (d, m) => ((m + 4) % 12) * 100 + d;  // вересень = 0 … серпень = 11
+function cadByDate_(now) {
+  const st = settings_(), t = now || new Date(), today = yearPos_(t.getDate(), t.getMonth() + 1);
+  let cur = CADS[0];
+  CADS.forEach((c) => {
+    const dm = dayMonth_(st[SET_START(c)]) || dayMonth_(CAD_DEFAULT_START[c]);
+    if (yearPos_(dm.d, dm.m) <= today) cur = c;
+  });
+  return cur;
+}
+const curCad_ = () => {
+  const c = str_(settings_()[SET_CAD]).toUpperCase();
+  return CADS.indexOf(c) >= 0 ? c : cadByDate_();
+};
 
 function log_(event, login, dev, type, details) {
   const sh = sheet_(SH_LOG);
@@ -149,13 +173,15 @@ function setup() {
   make(SH_DEVICES, D_HEAD).hideColumns(D_SESSION);
   make(SH_LOG, L_HEAD);
   const s = make(SH_SETTINGS, ["Параметр", "Значення"]);
-  if (!settings_().hasOwnProperty(SET_CAD)) setSetting_(SET_CAD, CADS[0]);
+  const was = str_(settings_()[SET_CAD]);
+  if (!was || was === CADS[0] && !settings_().hasOwnProperty(SET_START(CADS[0]))) setSetting_(SET_CAD, CAD_AUTO);
+  CADS.forEach((c) => { if (!settings_().hasOwnProperty(SET_START(c))) setSetting_(SET_START(c), "'" + CAD_DEFAULT_START[c]); });
   [SET_EDGE_URL, SET_EDGE_STATE].forEach((k) => { if (!settings_().hasOwnProperty(k)) setSetting_(k, ""); });
   const cadRow = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 1).getValues().findIndex((r) => str_(r[0]) === SET_CAD) + 2;
-  s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(CADS, true).build());
+  s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([CAD_AUTO].concat(CADS), true).setHelpText("авто — за датами старту нижче; I / II / III — вручну").build());
   s.setColumnWidth(1, 260); s.setColumnWidth(2, 420);
-  buildKupky_();                                         // спершу купки: Рада бере з них капітанок
   CADS.forEach(buildCad_);
+  PROPS.setProperty("cad", curCad_());
   ["Аркуш1", "Sheet1"].forEach((n) => { const sh = ss.getSheetByName(n); if (sh && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh); });
   const have = ScriptApp.getProjectTriggers().map((x) => x.getHandlerFunction());
   if (have.indexOf("onAppEdit") < 0) ScriptApp.newTrigger("onAppEdit").forSpreadsheet(ss.getId()).onEdit().create();
@@ -179,23 +205,30 @@ function widths_(sh, blocks) {
   sh.setColumnWidth(1, 24);
   for (let k = 0; k < blocks; k++) { sh.setColumnWidth(2 + k * 3, 150); sh.setColumnWidth(3 + k * 3, 200); sh.setColumnWidth(4 + k * 3, 24); }
 }
-// Капітани в Раді — ті самі люди, що й капітанки купок: клітинки лише показують «Купки», вписувати туди не треба
+// Капітани в Раді — ті самі люди, що й капітанки купок цієї каденції: клітинки лише показують купку
 function linkCaptains_(sh) {
   for (let k = 0; k < CAPTAINS; k++) {
-    const o = kupkaOrigin_(k), r = COUNCIL.r + 2 + k;
-    const src = String.fromCharCode(64 + o.c + 1) + (o.r + 2);   // клітинка «Капітанка» купки k
-    sh.getRange(r, COUNCIL.c).setValue("Капітанка · Купка " + (k + 1));
-    sh.getRange(r, COUNCIL.c + 1).clearDataValidations().setFormula("='" + SH_KUPKY + "'!" + src)
-      .setBackground(COLOR.label).setFontColor("#5f6280").setNote("Береться з аркуша «Купки» — міняй там");
+    const o = kupkaOrigin_(k), r = COUNCIL.r + 1 + C_CAP0 + k;
+    sh.getRange(r, COUNCIL.c + 1).clearDataValidations().setFormula("=" + String.fromCharCode(64 + o.c + 1) + (o.r + 2))
+      .setBackground(COLOR.label).setFontColor("#5f6280").setNote("Береться з купки праворуч — міняй капітанку там");
   }
 }
+// Аркуш каденції має нинішню розкладку? (старі версії — Рада без студадміна, купки окремим аркушем)
+const isLayout_ = (sh) => str_(sh.getRange(COUNCIL.r + 1 + C_ADMIN, COUNCIL.c).getValue()) === "Студадмін тижня"
+  && str_(sh.getRange(kupkaOrigin_(0).r + 1, kupkaOrigin_(0).c).getValue()) === "Ментор купки";
 function buildCad_(cad) {
   const old = sheet_(cadSheet_(cad));
-  if (old) { linkCaptains_(old); return; }               // уже є — склад не чіпаємо, лише капітанів беремо з «Купок»
+  if (old && isLayout_(old)) { linkCaptains_(old); return; }       // уже є — склад не чіпаємо
+  if (old) old.setName(cadSheet_(cad) + " (стара розкладка)");     // нічого не видаляємо: перенеси імена й видали сам
   const sh = ss_().insertSheet(cadSheet_(cad));
   sh.getRange(1, 2).setValue("Каденція " + cad + " — склад").setFontWeight("bold").setFontSize(14);
-  block_(sh, COUNCIL.r, COUNCIL.c, "Рада осередку", ["Голова ради осередку"].concat(Array.from({ length: CAPTAINS }, (_, i) => "Капітанка · Купка " + (i + 1))), COLOR.council, 1);
+  block_(sh, COUNCIL.r, COUNCIL.c, "Рада осередку", ["Голова ради осередку", "Студадмін тижня"]
+    .concat(Array.from({ length: CAPTAINS }, (_, i) => "Капітанка · Купка " + (i + 1))), COLOR.council, 1);
   linkCaptains_(sh);
+  for (let k = 0; k < KUPKY; k++) {
+    const o = kupkaOrigin_(k);
+    block_(sh, o.r, o.c, "Купка " + (k + 1), ["Ментор купки", "Капітанка"].concat(Array.from({ length: KUPKA_MEMBERS }, (_, i) => "Учасник " + (i + 1))), COLOR.kupka, 2);
+  }
   DEPS.forEach((d, i) => {
     const o = depOrigin_(i);
     block_(sh, o.r, o.c, d[0], ["Ментор депу", d[1] || "Голова депу"].concat(Array.from({ length: DEP_WORKERS }, (_, k) => "Працівник " + (k + 1))), COLOR.dep, 2);
@@ -203,21 +236,10 @@ function buildCad_(cad) {
   widths_(sh, GRID_COLS);
   sh.setHiddenGridlines(true);
 }
-function buildKupky_() {
-  if (sheet_(SH_KUPKY)) return;
-  const sh = ss_().insertSheet(SH_KUPKY);
-  sh.getRange(1, 2).setValue("Менторські купки — однакові на всі три каденції").setFontWeight("bold").setFontSize(14);
-  for (let k = 0; k < KUPKY; k++) {
-    const o = kupkaOrigin_(k);
-    block_(sh, o.r, o.c, "Купка " + (k + 1), ["Ментор купки", "Капітанка"].concat(Array.from({ length: KUPKA_MEMBERS }, (_, i) => "Учасник " + (i + 1))), COLOR.kupka, 2);
-  }
-  widths_(sh, KUPKY);
-  sh.setHiddenGridlines(true);
-}
 
 // ============================================================================
 // Склад: хто де в поточній каденції (+ купки)
-// rank — щоб головною посадою людини була найвища: голова РО → капітанка купки (вона ж у Раді) → ментор → голова депу → працівник → учасник
+// rank — щоб головною посадою людини була найвища: голова РО → капітанка купки (вона ж у Раді) → ментор → голова депу → студадмін → працівник → учасник
 // ============================================================================
 const roleName_ = (label) => str_(label).replace(/\s+\d+$/, "");
 function readBlock_(vals, r, c, count, where, kind, rankOf, out) {
@@ -235,13 +257,9 @@ function positions_() {
   if (sh) {
     const rows = DEP_R0 + Math.ceil(DEPS.length / GRID_COLS) * (DEP_H + 2), cols = 1 + GRID_COLS * 3;
     const v = sh.getRange(1, 1, rows, cols).getValues();
-    readBlock_(v, COUNCIL.r, COUNCIL.c, 1, null, "council", () => 1, byName);   // капітани — з «Купок»
-    DEPS.forEach((d, i) => { const o = depOrigin_(i); readBlock_(v, o.r, o.c, 2 + DEP_WORKERS, d[0], "dep", (k) => (k === 0 ? 3 : k === 1 ? 4 : 6), byName); });
-  }
-  const ks = sheet_(SH_KUPKY);
-  if (ks) {
-    const v = ks.getRange(1, 1, 3 + 2 + KUPKA_MEMBERS, 1 + KUPKY * 3).getValues();
+    readBlock_(v, COUNCIL.r, COUNCIL.c, 2, null, "council", (i) => (i === C_HEAD ? 1 : 5), byName);   // капітанки — з купок нижче
     for (let k = 0; k < KUPKY; k++) { const o = kupkaOrigin_(k); readBlock_(v, o.r, o.c, 2 + KUPKA_MEMBERS, "Купка " + (k + 1), "kupka", (i) => (i === 0 ? 3 : i === 1 ? 2 : 7), byName); }
+    DEPS.forEach((d, i) => { const o = depOrigin_(i); readBlock_(v, o.r, o.c, 2 + DEP_WORKERS, d[0], "dep", (k) => (k === 0 ? 3 : k === 1 ? 4 : 6), byName); });
   }
   Object.keys(byName).forEach((n) => byName[n].sort((a, b) => a.rank - b.rank));
   return (memo_.pos = { cad, byName });
@@ -472,7 +490,7 @@ function onAppEdit(e) {
   const sh = e.range.getSheet(), name = sh.getName();
   delete memo_.settings; delete memo_.people; delete memo_.devices; delete memo_.pos;
   if (name === SH_PEOPLE) ensurePeople_();
-  else if (name === SH_KUPKY || CADS.some((c) => cadSheet_(c) === name) || name === SH_SETTINGS) writeWhere_();
+  else if (CADS.some((c) => cadSheet_(c) === name) || name === SH_SETTINGS) writeWhere_();
   if (name === SH_DEVICES && e.range.getColumn() <= D_LOGOUT && e.range.getLastColumn() >= D_LOGOUT) {
     dropDevices_((d) => sh.getRange(d.row, D_LOGOUT).getValue() === true, "адміністратор");
     countDevices_();
@@ -534,6 +552,8 @@ function edgePush_(force) {
   return ok ? "sent" : "error";
 }
 function onEdgeTick() {
+  const cad = curCad_();                                         // настала нова каденція — оновлюємо «Де зараз» і знімок
+  if (PROPS.getProperty("cad") !== cad) { PROPS.setProperty("cad", cad); writeWhere_(); }
   if (!edgeConf_()) return;
   const c = cache_(), dirty = c.get("edgeDirty");
   if (!dirty && Date.now() - Number(PROPS.getProperty("edgeAt") || 0) < EDGE_BEAT_MIN * 60000) return;
