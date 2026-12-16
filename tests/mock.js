@@ -45,7 +45,7 @@ class SS {
   getSheetByName(n) { return this.sheets.find((s) => s.name === n) || null; }
   insertSheet(n, i) { const s = new Sheet(this, n); i === 0 ? this.sheets.unshift(s) : this.sheets.push(s); return s; }
   getSheets() { return this.sheets; } deleteSheet(s) { this.sheets = this.sheets.filter((x) => x !== s); }
-  getId() { return this.id; } getUrl() { return "https://docs/" + this.id + "/" + this.name; }
+  getId() { return this.id; } getUrl() { return "https://docs.google.com/spreadsheets/d/" + this.id + "/edit"; }
 }
 SS.all = {};
 const props = {}, triggers = [], logs = [], cacheStore = {};

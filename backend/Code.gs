@@ -465,7 +465,7 @@ function doPost(e) {
   }
   if (d.action === "view") return json_({ ok: true });
   if (d.action === "ack") { const rec = who_(d.token); return json_(rec ? pushAck_(rec, d) : { ok: false, auth: false, error: "Спершу увійди" }); }
-  // Запис книжок — лише в тестову таблицю (Records.gs). У робочі таблиці — ніколи. F4 — на основному сайті.
+  // Запис F4 і книжок — лише в тестові таблиці (Records.gs). У робочі таблиці — ніколи.
   const tw = twPost_(d, dev);
   if (tw) return json_(tw);
   return json_({ ok: false, error: "Невідома дія" });
@@ -554,7 +554,7 @@ function edgeSnapshot_() {
   const t = people_(), pos = positions_(), sessions = {}, people = {};
   t.list.forEach((r) => { if (r.ok) { const p = pos.byName[r.name] || []; people[r.login] = { n: r.name, r: roleOf_(r, p), p: p.map(posText_), c: pos.cad, a: r.admin }; } });
   devices_().rows.forEach((d) => { if (people[d.login] && !stale_(d)) sessions[sha_(d.session)] = { l: d.login, d: d.dev }; });
-  // розділи сайту: спільні — один раз, особисті (учасники) — у кожної людини
+  // розділи сайту: спільні — один раз, особисті (учасники, F4) — у кожної людини
   t.list.forEach((r) => { if (people[r.login]) people[r.login].x = lvPersonal_(r.name); });
   return { v: Date.now(), sessions, people, shared: lvShared_(), remind: remindConf_() };
 }
