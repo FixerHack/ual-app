@@ -32,7 +32,7 @@ main.wrap { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0)); }
 /* ---------- плашка тесту й шапка ---------- */
 .test-bar { background: var(--test); color: #17182c; text-align: center; font-weight: 700; font-size: .8rem; padding: calc(5px + env(safe-area-inset-top, 0)) 10px 5px; letter-spacing: .03em; }
 .site-header {
-  position: sticky; top: 0; z-index: 50; background: var(--header-bg);
+  background: var(--header-bg);
   backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid var(--line);
 }
 .site-header > .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
@@ -133,7 +133,7 @@ a.cat:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(
   .cat { padding: 16px; border-radius: 20px; gap: 8px; }
   .cat::before { width: 110px; height: 110px; right: -40px; top: -40px; }
   .cat-ico { width: 44px; height: 44px; font-size: 1.35rem; border-radius: 14px; }
-  .cat h3 { font-size: .95rem; }
+  .cat h3 { font-size: clamp(.75rem, 3.7vw, .95rem); hyphens: manual; overflow-wrap: normal; word-break: normal; }   /* «Само-врядування» влазить і на 320px */
   .cat p { font-size: .8rem; line-height: 1.4; }
   .soon { position: static; align-self: flex-start; margin-top: auto; font-size: .64rem; }
 }
@@ -183,3 +183,23 @@ a.brand, a.who-btn { text-decoration: none; color: inherit; }
 .zb-go { background: #fff; color: #c4263d; font-size: 1.15rem; padding: 18px 40px; width: 100%; }
 .zb-sound { color: #fff; border-color: rgba(255, 255, 255, .5); }
 .zb-msg { font-weight: 700; min-height: 1.4em; }
+
+/* ---------- телефони ---------- */
+[hidden] { display: none !important; }                      /* .btn та ін. не перебивають hidden */
+/* смуга «тест» + шапка — разом прилипають угорі; на iPhone відступ під статус-бар / «чубчик» */
+.topbar { position: sticky; top: 0; z-index: 50; }
+/* бічні вирізи екрана (iPhone горизонтально) */
+.wrap { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+/* iPhone збільшує сторінку, якщо шрифт поля менший за 16px */
+input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: max(16px, 1em); }
+/* дотик: без сірого спалаху й без затримки подвійного тапу */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+a, button, .btn, .cat, .page-row, label { touch-action: manipulation; }
+/* застосунок, а не сторінка: без «гумового» відскоку фону й виділення тексту на плитках */
+body { overscroll-behavior-y: none; }
+.cat, .btn, .page-row, .who-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* довгі слова в заголовках («самоврядування») не рвуться посередині на вузьких екранах */
+@media (max-width: 480px) {
+  h1 { font-size: clamp(1.45rem, 7.6vw, 2.3rem); overflow-wrap: normal; word-break: normal; hyphens: manual; }
+  h2 { overflow-wrap: normal; word-break: normal; }
+}

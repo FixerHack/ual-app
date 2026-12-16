@@ -1,7 +1,7 @@
 // Service worker тестового застосунку. Scope — лише папка застосунку (/ual-app/), робочий сайт не чіпає.
 // Оболонка (HTML, CSS, JS, іконки) — в кеші, щоб застосунок відкривався й без інтернету.
 // Запити до серверів (Apps Script, Worker) не кешуємо: дані зберігає сам застосунок.
-const CACHE = "ualapp-shell-v12";
+const CACHE = "ualapp-shell-v13";
 const SHELL = ["./", "index.html", "app/config.js", "app/core.js", "app/site-run.js", "app/app.js", "app/install.js", "app/style.css", "manifest.webmanifest", "icons/logo.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

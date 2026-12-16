@@ -128,7 +128,7 @@ function showLogin(error, typed) {
 
 // --- Головна: привітання, посади, плитки розділів по 2 в ряд ---
 const tile = (s) => `<a class="cat" href="${shown(s).length > 1 ? "#s/" + s.id : "#p/" + s.pages[0][0]}" style="--acc:${s.acc}">
-    <span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t)}</h3><p>${esc(s.d)}</p></a>`;
+    <span class="cat-ico" aria-hidden="true">${s.ico}</span><h3>${esc(s.t).replace("Самоврядування", "Само\u00ADврядування").replace("Партнерства", "Партнер\u00ADства")}</h3><p>${esc(s.d)}</p></a>`;
 
 async function showHome() {
   document.title = "УАЛ · ТЕСТ";
