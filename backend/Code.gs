@@ -154,8 +154,8 @@ function setup() {
   const cadRow = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 1).getValues().findIndex((r) => str_(r[0]) === SET_CAD) + 2;
   s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(CADS, true).build());
   s.setColumnWidth(1, 260); s.setColumnWidth(2, 420);
+  buildKupky_();                                         // спершу купки: Рада бере з них капітанок
   CADS.forEach(buildCad_);
-  buildKupky_();
   ["Аркуш1", "Sheet1"].forEach((n) => { const sh = ss.getSheetByName(n); if (sh && sh.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(sh); });
   const have = ScriptApp.getProjectTriggers().map((x) => x.getHandlerFunction());
   if (have.indexOf("onAppEdit") < 0) ScriptApp.newTrigger("onAppEdit").forSpreadsheet(ss.getId()).onEdit().create();
@@ -179,11 +179,23 @@ function widths_(sh, blocks) {
   sh.setColumnWidth(1, 24);
   for (let k = 0; k < blocks; k++) { sh.setColumnWidth(2 + k * 3, 150); sh.setColumnWidth(3 + k * 3, 200); sh.setColumnWidth(4 + k * 3, 24); }
 }
+// Капітани в Раді — ті самі люди, що й капітанки купок: клітинки лише показують «Купки», вписувати туди не треба
+function linkCaptains_(sh) {
+  for (let k = 0; k < CAPTAINS; k++) {
+    const o = kupkaOrigin_(k), r = COUNCIL.r + 2 + k;
+    const src = String.fromCharCode(64 + o.c + 1) + (o.r + 2);   // клітинка «Капітанка» купки k
+    sh.getRange(r, COUNCIL.c).setValue("Капітанка · Купка " + (k + 1));
+    sh.getRange(r, COUNCIL.c + 1).clearDataValidations().setFormula("='" + SH_KUPKY + "'!" + src)
+      .setBackground(COLOR.label).setFontColor("#5f6280").setNote("Береться з аркуша «Купки» — міняй там");
+  }
+}
 function buildCad_(cad) {
-  if (sheet_(cadSheet_(cad))) return;                    // уже є — не чіпаємо (там може бути склад)
+  const old = sheet_(cadSheet_(cad));
+  if (old) { linkCaptains_(old); return; }               // уже є — склад не чіпаємо, лише капітанів беремо з «Купок»
   const sh = ss_().insertSheet(cadSheet_(cad));
   sh.getRange(1, 2).setValue("Каденція " + cad + " — склад").setFontWeight("bold").setFontSize(14);
-  block_(sh, COUNCIL.r, COUNCIL.c, "Рада осередку", ["Голова ради осередку"].concat(Array.from({ length: CAPTAINS }, (_, i) => "Капітан " + (i + 1))), COLOR.council, 1);
+  block_(sh, COUNCIL.r, COUNCIL.c, "Рада осередку", ["Голова ради осередку"].concat(Array.from({ length: CAPTAINS }, (_, i) => "Капітанка · Купка " + (i + 1))), COLOR.council, 1);
+  linkCaptains_(sh);
   DEPS.forEach((d, i) => {
     const o = depOrigin_(i);
     block_(sh, o.r, o.c, d[0], ["Ментор депу", d[1] || "Голова депу"].concat(Array.from({ length: DEP_WORKERS }, (_, k) => "Працівник " + (k + 1))), COLOR.dep, 2);
@@ -205,7 +217,7 @@ function buildKupky_() {
 
 // ============================================================================
 // Склад: хто де в поточній каденції (+ купки)
-// rank — щоб головною посадою людини була найвища: голова РО → капітан → ментор → голова депу → капітанка → працівник → учасник
+// rank — щоб головною посадою людини була найвища: голова РО → капітанка купки (вона ж у Раді) → ментор → голова депу → працівник → учасник
 // ============================================================================
 const roleName_ = (label) => str_(label).replace(/\s+\d+$/, "");
 function readBlock_(vals, r, c, count, where, kind, rankOf, out) {
@@ -223,13 +235,13 @@ function positions_() {
   if (sh) {
     const rows = DEP_R0 + Math.ceil(DEPS.length / GRID_COLS) * (DEP_H + 2), cols = 1 + GRID_COLS * 3;
     const v = sh.getRange(1, 1, rows, cols).getValues();
-    readBlock_(v, COUNCIL.r, COUNCIL.c, 1 + CAPTAINS, null, "council", (i) => (i === 0 ? 1 : 2), byName);
+    readBlock_(v, COUNCIL.r, COUNCIL.c, 1, null, "council", () => 1, byName);   // капітани — з «Купок»
     DEPS.forEach((d, i) => { const o = depOrigin_(i); readBlock_(v, o.r, o.c, 2 + DEP_WORKERS, d[0], "dep", (k) => (k === 0 ? 3 : k === 1 ? 4 : 6), byName); });
   }
   const ks = sheet_(SH_KUPKY);
   if (ks) {
     const v = ks.getRange(1, 1, 3 + 2 + KUPKA_MEMBERS, 1 + KUPKY * 3).getValues();
-    for (let k = 0; k < KUPKY; k++) { const o = kupkaOrigin_(k); readBlock_(v, o.r, o.c, 2 + KUPKA_MEMBERS, "Купка " + (k + 1), "kupka", (i) => (i === 0 ? 3 : i === 1 ? 5 : 7), byName); }
+    for (let k = 0; k < KUPKY; k++) { const o = kupkaOrigin_(k); readBlock_(v, o.r, o.c, 2 + KUPKA_MEMBERS, "Купка " + (k + 1), "kupka", (i) => (i === 0 ? 3 : i === 1 ? 2 : 7), byName); }
   }
   Object.keys(byName).forEach((n) => byName[n].sort((a, b) => a.rank - b.rank));
   return (memo_.pos = { cad, byName });

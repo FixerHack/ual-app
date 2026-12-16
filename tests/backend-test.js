@@ -12,7 +12,7 @@ ctx.UrlFetchApp = { fetch: (u, o) => { sent.push({ u, o }); return { getResponse
 
 const ss = new SS("УАЛ App · ТЕСТ"); ctx.__lib = ss;
 const RangeProto = Object.getPrototypeOf(ss.sheets[0].getRange(1, 1));
-["merge", "setBackground", "setFontColor", "setFontSize"].forEach((m) => { RangeProto[m] = function () { return this; }; });
+["merge", "setBackground", "setFontColor", "setFontSize", "setNote"].forEach((m) => { RangeProto[m] = function () { return this; }; });
 const c = M.load(fs.readFileSync(path.join(__dirname, "../backend/Code.gs"), "utf8"));
 const out = (o) => JSON.parse(o.t);
 const post = (d) => out(c.doPost({ postData: { contents: JSON.stringify(Object.assign({ device: "dev1", ua: "Mac · Chrome" }, d)) } }));
@@ -30,8 +30,10 @@ const P = ss.getSheetByName("Люди"), dv = ss.getSheetByName("Пристро�
 ok(P && dv && ss.getSheetByName("Логи") && ss.getSheetByName("Налаштування") && K1 && ss.getSheetByName("Каденція II") && ss.getSheetByName("Каденція III") && KU,
   "setup: Люди, Каденція I/II/III, Купки, Пристрої, Логи, Налаштування");
 ok(!ss.getSheetByName("Аркуш1"), "порожній «Аркуш1» прибрано");
-ok(K1._get(3, 2) === "Рада осередку" && K1._get(4, 2) === "Голова ради осередку" && K1._get(5, 2) === "Капітан 1" && K1._get(7, 2) === "Капітан 3" && K1._get(8, 2) === "",
-  "Рада осередку: голова + 3 капітани");
+ok(K1._get(3, 2) === "Рада осередку" && K1._get(4, 2) === "Голова ради осередку" && K1._get(5, 2) === "Капітанка · Купка 1" && K1._get(7, 2) === "Капітанка · Купка 3" && K1._get(8, 2) === "",
+  "Рада осередку: голова + 3 капітанки купок");
+ok(K1._get(5, 3) === "='Купки'!C5" && K1._get(6, 3) === "='Купки'!F5" && K1._get(7, 3) === "='Купки'!I5" && !K1.dv["5:3"] && !!K1.dv["4:3"],
+  "капітанки в Раді — формули з «Купок», без випадного списку; голова — зі списку");
 ok(K1._get(10, 2) === "Департамент освіти" && K1._get(11, 2) === "Ментор депу" && K1._get(12, 2) === "Голова депу" && K1._get(20, 2) === "Працівник 8" && K1._get(21, 2) === "",
   "квадрат депу: ментор, голова, 8 працівників");
 ok(K1._get(10, 5) === "Департамент комунікацій" && K1._get(23, 2) === "Департамент експедицій і традицій" && K1._get(25, 2) === "Менеджер/ка депу" && K1._get(23, 8) === "Департамент комфорту і затишку",
@@ -96,21 +98,20 @@ drop();
 
 // --- склад → посади
 const K2 = ss.getSheetByName("Каденція II");
-K1._set(5, 3, "Мельник Аріна");                 // Капітан 1
+KU._set(5, 6, "Мельник Аріна");                  // Купка 2 · Капітанка (вона ж у Раді)
 K1._set(12, 3, "Мельник Аріна");                // Голова депу освіти
 K1._set(13, 3, "Коваль Назар");                 // Працівник 1 освіти
 K2._set(11, 3, "Коваль Назар");                 // Каденція II: ментор депу освіти (не поточна)
-KU._set(6, 6, "Мельник Аріна");                  // Купка 2 · Учасник 1
 KU._set(5, 3, "Гнатюк Софія");                   // Купка 1 · Капітанка
-edit(K1, 5, 3);
-ok(P._get(2, 9) === "Капітан; Департамент освіти · Голова депу; Купка 2 · Учасник", "«Де зараз» (Аріна): " + P._get(2, 9));
+edit(KU, 5, 6);
+ok(P._get(2, 9) === "Купка 2 · Капітанка; Департамент освіти · Голова депу", "«Де зараз» (Аріна): " + P._get(2, 9));
 ok(P._get(3, 9) === "Департамент освіти · Працівник", "«Де зараз» (Назар) — лише поточна каденція");
 r = get({ all: "1", token: s1 });
-ok(r.role === "Капітан" && r.cad === "I" && r.data.home.pos.length === 3 && r.data.home.pos[0] === "Капітан", "у застосунку: головна посада — Капітан, усі посади, каденція I");
+ok(r.role === "Капітанка" && r.cad === "I" && r.data.home.pos.length === 2 && r.data.home.pos[0] === "Купка 2 · Капітанка", "у застосунку: головна посада — Капітанка, усі посади, каденція I");
 const st = ss.getSheetByName("Налаштування"), srow = (k) => st.cells.findIndex((x) => x && x[0] === k) + 1;
 st._set(srow("Поточна каденція"), 2, "II"); edit(st, srow("Поточна каденція"), 2);
-ok(P._get(3, 9) === "Департамент освіти · Ментор депу" && P._get(2, 9) === "Купка 2 · Учасник", "перемкнули на каденцію II — посади змінились, купки ті самі");
-ok(get({ all: "1", token: s1 }).role === "Учасник", "без посад у депі — «Учасник»");
+ok(P._get(3, 9) === "Департамент освіти · Ментор депу" && P._get(2, 9) === "Купка 2 · Капітанка", "перемкнули на каденцію II — посади змінились, купки ті самі");
+ok(get({ all: "1", token: s1 }).role === "Капітанка", "капітанка купки лишається нею в будь-якій каденції");
 st._set(srow("Поточна каденція"), 2, "I"); edit(st, srow("Поточна каденція"), 2);
 K1._set(10, 2, "Деп освіти (новий)"); edit(K1, 10, 2);
 ok(/Деп освіти \(новий\) · Голова депу/.test(P._get(2, 9)), "назву депу можна перейменувати в заголовку квадрата");
@@ -169,7 +170,7 @@ const snap = JSON.parse(sent[sent.length - 1].o.payload), body = JSON.stringify(
 const shaHex = (s) => nodeCrypto.createHash("sha256").update(s).digest("hex");
 ok(snap.sessions[shaHex(s9)] && snap.sessions[shaHex(s9)].l === "arina.m" && !body.includes(s9), "сесії в знімку — лише як SHA-256");
 ok(!body.includes("s2$") && !body.includes(pw2) && !body.includes("MySecret99") && !body.includes("Власний"), "у знімку немає паролів і хешів");
-ok(snap.people["arina.m"].r === "Капітан" && snap.people["arina.m"].p.length === 3 && snap.people["arina.m"].c === "I", "у знімку — посади людини");
+ok(snap.people["arina.m"].r === "Капітанка" && snap.people["arina.m"].p.length === 2 && snap.people["arina.m"].c === "I", "у знімку — посади людини");
 ns._set(nrow("Швидкий сервер: адреса"), 2, "https://evil.example"); fresh();
 c.edgePush_(true);
 ok(sent[sent.length - 1].u === "https://ual-app-edge.test/snapshot" && /⚠️/.test(ns._get(nrow("Швидкий сервер: стан"), 2)), "адресу змінили в таблиці — знімок іде на стару, попередження");
