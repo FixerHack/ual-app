@@ -178,6 +178,7 @@ function setup() {
   CADS.forEach((c) => { if (!settings_().hasOwnProperty(SET_START(c))) setSetting_(SET_START(c), "'" + CAD_DEFAULT_START[c]); });
   [SET_EDGE_URL, SET_EDGE_STATE].forEach((k) => { if (!settings_().hasOwnProperty(k)) setSetting_(k, ""); });
   Object.keys(LV_SET).forEach((k) => { if (!settings_().hasOwnProperty(LV_SET[k])) setSetting_(LV_SET[k], ""); });   // Live.gs
+  setupRecords_();                                                                                                      // Records.gs
   const cadRow = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 1).getValues().findIndex((r) => str_(r[0]) === SET_CAD) + 2;
   s.getRange(cadRow, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList([CAD_AUTO].concat(CADS), true).setHelpText("авто — за датами старту нижче; I / II / III — вручну").build());
   s.setColumnWidth(1, 260); s.setColumnWidth(2, 420);
@@ -433,9 +434,9 @@ function doGet(e) {
   // бібліотека (assets/library.js сайту): хто що взяв — лише тим, хто ввійшов
   if (p.token) {
     const rec = who_(p.token);
-    if (!rec) return json_({ ok: true, loans: {}, students: [], catalog: "" });
+    if (!rec) return json_({ ok: true, loans: {}, students: [], catalog: null });
     const pp = lvPeople_();
-    return json_({ ok: true, loans: lvLoans_(), students: pp.heads.concat(pp.mentors, pp.students), catalog: "" });
+    return json_({ ok: true, loans: twLoans_(), students: pp.heads.concat(pp.mentors, pp.students), catalog: null });
   }
   return json_({ ok: true, app: "ual-app", test: true });
 }
@@ -462,8 +463,10 @@ function doPost(e) {
     finally { lock.releaseLock(); }
   }
   if (d.action === "view") return json_({ ok: true });
-  // Запис (F4, книжки) у тестовій версії — наступним кроком, і лише в тестову таблицю. У робочі таблиці — ніколи.
-  return json_({ ok: false, error: "У тестовій версії це поки не працює — подай F4 / запиши книжку на основному сайті" });
+  // Запис F4 і книжок — лише в тестову таблицю (Records.gs). У робочі таблиці — ніколи.
+  const tw = twPost_(d, dev);
+  if (tw) return json_(tw);
+  return json_({ ok: false, error: "Невідома дія" });
 }
 
 const BAD_LOGIN = "Невірний логін або пароль";

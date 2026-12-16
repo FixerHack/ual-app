@@ -2,7 +2,7 @@
 //
 // ⚠️ Цей файл НІЧОГО не пише в робочі таблиці. Увесь доступ до них — через одну функцію lvRows_ (getValues),
 //    у ній немає жодного setValue / insertSheet / appendRow. Тест tests/backend-test.js це перевіряє.
-//    Записи застосунку (F4, книжки) — лише в тестову таблицю (етап 3б).
+//    Записи застосунку (F4, книжки) — лише в тестову таблицю: Records.gs.
 //
 // Які таблиці — посилання (або ID) в «Налаштуваннях» тестової таблиці, рядки LV_SET нижче.
 // Розклад — з аркуша «Розклад» робочої «УАЛ · Сайт»: туди його щопівгодини кладе робочий скрипт зі «Стежини».
@@ -148,13 +148,15 @@ function lvSchedule_() {
 }
 
 // --- F4: заявки з робочої «УАЛ · F4» (колонки як на сайті)
+// + тестові заявки з застосунку (Records.gs, тестова таблиця): test: true
 function lvF4Rows_() {
   if (memo_.lvF4) return memo_.lvF4;
   const st = [LV_F4.yes, LV_F4.no, LV_F4.cancel];
-  return (memo_.lvF4 = lvRows_("f4", "Запити", 13).map((r, i) => ({
+  const live = lvRows_("f4", "Запити", 13).map((r, i) => ({
     row: i + 2, id: str_(r[0]), name: str_(r[2]), date: lvDate_(r[3]), reason: str_(r[4]),
-    status: st.indexOf(str_(r[5])) >= 0 ? str_(r[5]) : LV_F4.wait, comment: str_(r[6]), report: str_(r[8]), reportAt: lvDate_(r[9]),
-  })).filter((r) => r.name && r.date instanceof Date));
+    status: st.indexOf(str_(r[5])) >= 0 ? str_(r[5]) : LV_F4.wait, comment: str_(r[6]), report: str_(r[8]), reportAt: lvDate_(r[9]), test: false,
+  })).filter((r) => r.name && r.date instanceof Date);
+  return (memo_.lvF4 = live.concat(typeof twF4Rows_ === "function" ? twF4Rows_() : []));
 }
 const lvIsTestF4_ = (r) => /^ТЕСТ(\s|·|$)/.test(r.comment.toUpperCase()) || r.name === LV_TEST_ACCOUNT;
 function lvF4Last_() {
@@ -189,8 +191,10 @@ function lvMyF4_(name) {
   const nextDay = (d) => lvDay_(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12));
   return lvF4Rows_().filter((r) => r.name === name).sort((a, b) => b.date - a.date).slice(0, 30).map((r) => ({
     id: r.id, date: lvDay_(r.date), status: r.status, reason: r.reason, comment: r.comment, report: r.report,
-    reportAt: r.reportAt instanceof Date ? r.reportAt.toISOString() : "", reportState: r.report ? "done" : "",
-    deadline: r.status === LV_F4.yes ? nextDay(r.date) : "", proof: [], proofIds: [], cancelUntil: "",
+    reportAt: r.reportAt instanceof Date ? r.reportAt.toISOString() : "",
+    // робочі заявки — лише перегляд: звіт і скасування для них — на основному сайті
+    reportState: r.test ? twReportState_(r) : r.report ? "closed" : "", deadline: r.status === LV_F4.yes ? nextDay(r.date) : "", proof: [], proofIds: [],
+    cancelUntil: r.test && twCancelUntil_(r) ? twCancelUntil_(r).toISOString() : "",
   }));
 }
 // role — роль у РОБОЧИХ «Людях» (за іменем); якщо людини там немає — «Студент»
@@ -199,7 +203,7 @@ function lvF4_(name) {
   const allowed = !test || role === LV_ROLE.admin || role === LV_ROLE.mentor || role === LV_ROLE.head;
   const ban = p && p.f4ban ? (p.f4banUntil ? { until: p.f4banUntil.toISOString(), untilText: stamp_(p.f4banUntil, "dd.MM о HH:mm"), why: "manual" } : { until: "", untilText: "", why: "manual" }) : null;
   return { ok: true, test, allowed, name, role, mine: allowed ? lvMyF4_(name) : [], reasons: allowed ? lvF4Reasons_() : [], ban,
-           closed: allowed ? lvF4Closed_() : [], last: lvDay_(lvF4Last_()), gap: lvF4Gap_(), readonly: true };
+           closed: allowed ? lvF4Closed_() : [], last: lvDay_(lvF4Last_()), gap: lvF4Gap_() };
 }
 
 // --- учасники, дні народження
@@ -259,18 +263,6 @@ function lvCouncil_() {
     CADS.forEach((c, i) => { const dm = dayMonth_(st["Старт каденції " + c]) || dayMonth_(CAD_DEFAULT_START[c]); if (yearPos_(dm.d, dm.m) <= today) cur = i; });
   }
   return { ok: true, rows, depts, leads: LV_D_LEADS, member: LV_D_MEMBER, mentor: LV_D_MENTOR, cur };
-}
-
-// --- бібліотека: хто що взяв (з «Журналу» робочої «Бібліотеки»)
-function lvLoans_() {
-  const loans = {};
-  lvRows_("lib", "Журнал", 5).forEach((r) => {
-    const id = str_(r[1]), date = lvDate_(r[0]);
-    if (!id) return;
-    if (r[4] === LV_TAKEN) loans[id] = { name: String(r[3]), date: date instanceof Date ? date.toISOString() : "" };
-    else if (r[4] === LV_RETURNED) delete loans[id];
-  });
-  return loans;
 }
 
 // Спільні розділи (однакові для всіх) і особисті (за іменем) — для ?all=1 і знімка Worker'а

@@ -3,6 +3,16 @@
 // дані — з ТЕСТОВОГО бекенду застосунку (він читає робочі таблиці), запис (F4, книжки) — теж у тестовий бекенд.
 // Ключі localStorage сайту («ual-…») не чіпаємо: усе своє — в «ualapp-…».
 
+// ⚠️ Застосунок на тому ж домені, що й робочий сайт, тож localStorage спільний. Скрипти сторінок сайту пишуть ключі «ual-…»
+// (кеш бібліотеки тощо) — тут вони потрапляють у «ualapp-site-…», і кеш робочого сайту лишається недоторканим.
+(() => {
+  const S = Storage.prototype, ren = (k) => (/^ual-/.test(String(k)) ? "ualapp-site-" + String(k).slice(4) : k);
+  const g = S.getItem, st = S.setItem, rm = S.removeItem;
+  S.getItem = function (k) { return g.call(this, ren(k)); };
+  S.setItem = function (k, v) { return st.call(this, ren(k), v); };
+  S.removeItem = function (k) { return rm.call(this, ren(k)); };
+})();
+
 // Адреса, куди сторінки сайту шлють запити (f4.html, library.js) — ТЕСТОВИЙ Apps Script, не робочий
 var UAL_API_URL = (typeof UALAPP_CONFIG !== "undefined" && UALAPP_CONFIG.api) || "";
 
